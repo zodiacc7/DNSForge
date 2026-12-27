@@ -45,6 +45,10 @@ belong next to it in `clients/` (until Phase 2 embeds them).
 
 Linux/macOS builds follow the Wails docs (GTK/WebKitGTK dev packages on Linux).
 
+**CI build:** `.github/workflows/build-windows.yml` builds `DNSForge.exe` on a
+Windows runner. It runs on every `v*` tag (the exe and `SHA256SUMS` are attached
+to the release) and can be started manually from the Actions tab.
+
 ## Engine binaries
 
 ```

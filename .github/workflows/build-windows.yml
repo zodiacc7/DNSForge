@@ -1,0 +1,90 @@
+name: Build Windows
+
+# Builds DNSForge.exe on a real Windows runner (WebView2 + full Go module
+# access). Runs on version tags (attaches the exe to the GitHub release) and
+# on manual dispatch (artifact only).
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to stamp into the binary (e.g. 0.1.0)"
+        required: true
+        default: "0.1.0"
+
+permissions:
+  contents: write
+
+env:
+  WAILS_VERSION: v2.17.5
+
+jobs:
+  test:
+    name: Core tests (linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: go vet + test
+        run: |
+          go vet ./core/
+          go test -count=1 ./core/
+
+  build:
+    name: Build DNSForge.exe (windows/amd64)
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Resolve version
+        id: ver
+        shell: bash
+        run: |
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            V="${GITHUB_REF_NAME#v}"
+          else
+            V="${{ github.event.inputs.version }}"
+          fi
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          echo "Building version $V"
+
+      - name: Install Wails CLI
+        run: go install github.com/wailsapp/wails/v2/cmd/wails@${{ env.WAILS_VERSION }}
+
+      - name: Check Wails environment
+        run: wails doctor
+
+      - name: Build production exe
+        shell: bash
+        run: |
+          wails build -platform windows/amd64 -tags desktop,production -trimpath -clean \
+            -ldflags "-w -s -X dnsforge/core.Version=${{ steps.ver.outputs.version }}"
+          mkdir -p dist
+          cp build/bin/DNSForge.exe "dist/DNSForge-${{ steps.ver.outputs.version }}-windows-amd64.exe"
+          cd dist
+          sha256sum *.exe > SHA256SUMS-windows-amd64.txt
+          cat SHA256SUMS-windows-amd64.txt
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: DNSForge-${{ steps.ver.outputs.version }}-windows-amd64
+          path: dist/*
+          if-no-files-found: error
+
+      - name: Attach to GitHub release (tag builds only)
+        if: github.ref_type == 'tag'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "${GITHUB_REF_NAME}" dist/* --clobber
