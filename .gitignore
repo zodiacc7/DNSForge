@@ -1,0 +1,26 @@
+# Go
+*.exe
+*.test
+*.out
+
+# Wails
+build/bin/
+build/darwin/
+build/windows/
+
+# Engine binaries (built from pinned sources, see engines/README.md)
+clients/
+.engines-src/
+
+# App data / profiles (never commit user data)
+data/
+profiles/
+*.log
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*~
