@@ -1,0 +1,312 @@
+package core
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+)
+
+// Server is one tunnel profile: the engine template + the only three things
+// that differ per server (domains, key, method) + optional overrides.
+type Server struct {
+	Name             string   `json:"name"`
+	Dir              string   `json:"-"`
+	ConfigPath       string   `json:"-"`
+	Domains          []string `json:"domains"`
+	Port             int      `json:"port"`
+	ListenIP         string   `json:"listen_ip"`
+	EncryptionMethod any      `json:"encryption_method"`
+	KeyMasked        string   `json:"key_masked"`
+	HasKey           bool     `json:"has_key"`
+	Duplication      any      `json:"duplication"`
+	Engine           string   `json:"engine"`
+	EngineLabel      string   `json:"engine_label"`
+	Binary           string   `json:"binary"`
+	ResolversCount   int      `json:"resolvers_count"`
+	ResolversFile    string   `json:"-"`
+	InsecureOpen     bool     `json:"insecure_open_proxy"`
+}
+
+type serverMeta struct {
+	Engine        string          `json:"engine"`
+	Binary        string          `json:"binary"`
+	BinaryArgs    []string        `json:"binary_args,omitempty"`
+	ExtraOverride json.RawMessage `json:"extra_overrides,omitempty"`
+	Method        int             `json:"method,omitempty"`
+}
+
+func MaskKey(k string) string {
+	if len(k) > 8 {
+		return k[:4] + "…" + k[len(k)-4:]
+	}
+	if k == "" {
+		return ""
+	}
+	return "…"
+}
+
+// ListServers reads every profile under profilesDir.
+func ListServers(profilesDir, dataDir string) []Server {
+	engines := LoadEngines(dataDir)
+	out := []Server{}
+	entries, err := os.ReadDir(profilesDir)
+	if err != nil {
+		return out
+	}
+	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
+		name := e.Name()
+		dir := filepath.Join(profilesDir, name)
+		cfgPath := filepath.Join(dir, "client_config.toml")
+		b, err := os.ReadFile(cfgPath)
+		if err != nil {
+			continue
+		}
+		cfg := TOMLParse(string(b))
+		meta := serverMeta{Engine: "masterdns"}
+		if mb, err := os.ReadFile(filepath.Join(dir, "server.json")); err == nil {
+			_ = json.Unmarshal(mb, &meta)
+		}
+		sv := Server{
+			Name: name, Dir: dir, ConfigPath: cfgPath,
+			Domains:          toStrSlice(cfg["DOMAINS"]),
+			Port:             int(toInt(cfg["LISTEN_PORT"], 18000)),
+			ListenIP:         toString2(cfg["LISTEN_IP"], "127.0.0.1"),
+			EncryptionMethod: cfg["DATA_ENCRYPTION_METHOD"],
+			KeyMasked:        MaskKey(toString2(cfg["ENCRYPTION_KEY"], "")),
+			HasKey:           toString2(cfg["ENCRYPTION_KEY"], "") != "",
+			Duplication:      cfg["PACKET_DUPLICATION_COUNT"],
+			Engine:           meta.Engine,
+			Binary:           meta.Binary,
+		}
+		if eng, ok := engines[meta.Engine]; ok {
+			sv.EngineLabel = eng.Label
+			if sv.Binary == "" {
+				sv.Binary = eng.Binary
+			}
+		} else {
+			sv.EngineLabel = meta.Engine
+		}
+		if rp := filepath.Join(dir, "client_resolvers.txt"); fileExists(rp) {
+			sv.ResolversFile = rp
+			lines := readNonEmptyLines(rp)
+			sv.ResolversCount = len(lines)
+		}
+		sv.InsecureOpen = sv.ListenIP == "0.0.0.0" && toString2(cfg["SOCKS5_AUTH"], "false") != "true" && cfg["SOCKS5_AUTH"] != true
+		out = append(out, sv)
+	}
+	return out
+}
+
+func GetServer(profilesDir, dataDir, name string) *Server {
+	for _, s := range ListServers(profilesDir, dataDir) {
+		if s.Name == name {
+			return &s
+		}
+	}
+	return nil
+}
+
+func splitDomains(s string) []string {
+	fields := strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == ' ' || r == '\n' || r == '\t' })
+	out := []string{}
+	for _, f := range fields {
+		f = strings.TrimSpace(f)
+		if f != "" {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// CreateServer generates a profile from the engine template.
+func CreateServer(profilesDir, dataDir string, p map[string]any) (bool, string) {
+	name := SafeName(toString2(p["name"], ""))
+	if name == "" {
+		return false, ErrInvalidName.Error()
+	}
+	engine := toString2(p["engine"], "masterdns")
+	engines := LoadEngines(dataDir)
+	eng, ok := engines[engine]
+	if !ok {
+		return false, ErrUnknownEngine.Error()
+	}
+	dir := filepath.Join(profilesDir, name)
+	if fileExists(dir) {
+		return false, ErrExists.Error()
+	}
+	domains := splitDomains(toString2(p["domains"], ""))
+	if len(domains) == 0 {
+		return false, ErrNoDomains.Error()
+	}
+	key := strings.TrimSpace(toString2(p["key"], ""))
+	method := int(toInt(p["method"], float64(1)))
+	if method != 0 && key == "" {
+		return false, ErrKeyRequired.Error()
+	}
+	overrides := map[string]any{}
+	if raw := toString2(p["overrides"], ""); raw != "" {
+		if err := json.Unmarshal([]byte(raw), &overrides); err != nil {
+			return false, ErrBadOverrides.Error()
+		}
+	}
+	tpl, err := GetTemplate(dataDir, engine)
+	if err != nil {
+		return false, err.Error()
+	}
+	port := int(toInt(p["listen_port"], float64(18100+len(ListServers(profilesDir, dataDir))+1)))
+	patch := map[string]any{
+		"DOMAINS":                domains,
+		"ENCRYPTION_KEY":         key,
+		"DATA_ENCRYPTION_METHOD": method,
+		"LISTEN_PORT":            port,
+		"LISTEN_IP":              "127.0.0.1",
+	}
+	for k, v := range overrides {
+		patch[k] = v
+	}
+	var text string
+	if eng.Format == "toml" {
+		text = TOMLPatch(tpl, patch)
+	} else {
+		text = tpl
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return false, err.Error()
+	}
+	if err := os.WriteFile(filepath.Join(dir, "client_config.toml"), []byte(text), 0o644); err != nil {
+		return false, err.Error()
+	}
+	if res := strings.TrimSpace(toString2(p["resolvers_text"], "")); res != "" {
+		_ = os.WriteFile(filepath.Join(dir, "client_resolvers.txt"), []byte(res+"\n"), 0o644)
+	}
+	meta := serverMeta{Engine: engine, Binary: engines[engine].Binary, Method: method}
+	if mb, err := json.MarshalIndent(meta, "", "  "); err == nil {
+		_ = os.WriteFile(filepath.Join(dir, "server.json"), mb, 0o644)
+	}
+	return true, fmt.Sprintf("server %s created", name)
+}
+
+// UpdateServer patches only the differing keys (manual edits are preserved).
+func UpdateServer(profilesDir, dataDir string, p map[string]any) (bool, string) {
+	name := SafeName(toString2(p["name"], ""))
+	dir := filepath.Join(profilesDir, name)
+	cfgPath := filepath.Join(dir, "client_config.toml")
+	if !fileExists(cfgPath) {
+		return false, ErrNotFound.Error()
+	}
+	b, _ := os.ReadFile(cfgPath)
+	patch := map[string]any{}
+	if d := toString2(p["domains"], ""); d != "" {
+		patch["DOMAINS"] = splitDomains(d)
+	}
+	if k := strings.TrimSpace(toString2(p["key"], "")); k != "" {
+		patch["ENCRYPTION_KEY"] = k
+	}
+	if m, ok := p["method"]; ok && m != nil {
+		patch["DATA_ENCRYPTION_METHOD"] = int(toInt(m, float64(1)))
+	}
+	ov := map[string]any{}
+	if raw := toString2(p["overrides"], ""); raw != "" && raw != "{}" {
+		if err := json.Unmarshal([]byte(raw), &ov); err != nil {
+			return false, ErrBadOverrides.Error()
+		}
+		for k, v := range ov {
+			patch[k] = v
+		}
+	}
+	if len(patch) > 0 {
+		_ = os.WriteFile(cfgPath, []byte(TOMLPatch(string(b), patch)), 0o644)
+	}
+	if res, ok := p["resolvers_text"]; ok {
+		rp := filepath.Join(dir, "client_resolvers.txt")
+		if s := strings.TrimSpace(fmt.Sprintf("%v", res)); s != "" {
+			_ = os.WriteFile(rp, []byte(s+"\n"), 0o644)
+		} else if fileExists(rp) {
+			_ = os.Remove(rp) // fall back to the shared resolvers file
+		}
+	}
+	return true, "server updated"
+}
+
+func DeleteServer(profilesDir, name string) (bool, string) {
+	dir := filepath.Join(profilesDir, SafeName(name))
+	if !fileExists(dir) {
+		return false, ErrNotFound.Error()
+	}
+	if err := os.RemoveAll(dir); err != nil {
+		return false, err.Error()
+	}
+	return true, "deleted"
+}
+
+// ---------------------------------------------------------------- helpers
+func fileExists(p string) bool {
+	_, err := os.Stat(p)
+	return err == nil
+}
+
+func readNonEmptyLines(p string) []string {
+	b, err := os.ReadFile(p)
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, ln := range strings.Split(string(b), "\n") {
+		ln = strings.TrimSpace(ln)
+		if ln != "" && !strings.HasPrefix(ln, "#") {
+			out = append(out, ln)
+		}
+	}
+	return out
+}
+
+func toStrSlice(v any) []string {
+	switch t := v.(type) {
+	case []string:
+		return t
+	case []any:
+		return toStringSlice(t)
+	default:
+		return nil
+	}
+}
+
+func toInt(v any, def float64) float64 {
+	switch t := v.(type) {
+	case float64:
+		return t
+	case int:
+		return float64(t)
+	case int64:
+		return float64(t)
+	case json.Number:
+		f, _ := t.Float64()
+		return f
+	case string:
+		f, err := strconv.ParseFloat(strings.TrimSpace(t), 64)
+		if err == nil {
+			return f
+		}
+	}
+	return def
+}
+
+func toString2(v any, def string) string {
+	switch t := v.(type) {
+	case string:
+		return t
+	case fmt.Stringer:
+		return t.String()
+	default:
+		if v == nil {
+			return def
+		}
+		return fmt.Sprintf("%v", v)
+	}
+}

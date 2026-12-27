@@ -1,0 +1,187 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+
+	"dnsforge/core"
+)
+
+// App is the Wails binding layer: thin methods over core.Manager.
+type App struct {
+	ctx         context.Context
+	mgr         *core.Manager
+	dataDir     string
+	profilesDir string
+}
+
+func NewApp() *App {
+	return &App{}
+}
+
+func (a *App) startup(ctx context.Context) {
+	a.ctx = ctx
+	base := userDataDir()
+	a.dataDir = filepath.Join(base, "data")
+	a.profilesDir = filepath.Join(base, "profiles")
+	_ = os.MkdirAll(a.dataDir, 0o755)
+	_ = os.MkdirAll(a.profilesDir, 0o755)
+	a.mgr = core.NewManager(a.profilesDir, a.dataDir)
+	if exe, err := os.Executable(); err == nil {
+		a.mgr.EnginesDir = filepath.Join(filepath.Dir(exe), "clients")
+	}
+}
+
+func (a *App) shutdown(ctx context.Context) {
+	if a.mgr != nil {
+		a.mgr.Shutdown()
+	}
+}
+
+func userDataDir() string {
+	// engines may also live next to the exe; profiles/data always in user config
+	if cfg, err := os.UserConfigDir(); err == nil {
+		return filepath.Join(cfg, "DNSForge")
+	}
+	home, _ := os.UserHomeDir()
+	return filepath.Join(home, ".dnsforge")
+}
+
+type Result struct {
+	OK  bool   `json:"ok"`
+	Msg string `json:"msg"`
+}
+
+func res(ok bool, msg string) Result { return Result{OK: ok, Msg: msg} }
+
+// ------------------------------ bindings ------------------------------
+
+func (a *App) GetState() core.State {
+	if a.mgr == nil {
+		return core.State{Mode: "idle", Version: core.Version}
+	}
+	return a.mgr.State()
+}
+
+func (a *App) StartTest() Result {
+	ok, msg := a.mgr.StartTest(nil)
+	return res(ok, msg)
+}
+
+func (a *App) ConnectBest() Result {
+	ok, msg := a.mgr.Connect("best", 1)
+	return res(ok, msg)
+}
+
+func (a *App) ConnectMulti(count int) Result {
+	if count < 1 {
+		count = 2
+	}
+	ok, msg := a.mgr.Connect("multi", count)
+	return res(ok, msg)
+}
+
+func (a *App) DisconnectAll() Result {
+	cancelled := a.mgr.StopAll()
+	if cancelled {
+		return res(true, "test cancelled, everything stopped")
+	}
+	return res(true, "stopped")
+}
+
+func (a *App) CreateServer(p map[string]any) Result {
+	ok, msg := core.CreateServer(a.profilesDir, a.dataDir, p)
+	return res(ok, msg)
+}
+
+func (a *App) UpdateServer(p map[string]any) Result {
+	ok, msg := core.UpdateServer(a.profilesDir, a.dataDir, p)
+	return res(ok, msg)
+}
+
+func (a *App) DeleteServer(name string) Result {
+	a.mgr.StopInstance(name)
+	ok, msg := core.DeleteServer(a.profilesDir, name)
+	return res(ok, msg)
+}
+
+// GetServerDetail returns raw config fields for the edit form (key included —
+// it never leaves the machine).
+func (a *App) GetServerDetail(name string) map[string]any {
+	sv := core.GetServer(a.profilesDir, a.dataDir, name)
+	if sv == nil {
+		return map[string]any{"error": "no such server"}
+	}
+	raw, _ := os.ReadFile(sv.ConfigPath)
+	cfg := core.TOMLParse(string(raw))
+	meta := map[string]any{}
+	if b, err := os.ReadFile(filepath.Join(sv.Dir, "server.json")); err == nil {
+		_ = jsonUnmarshal(b, &meta)
+	}
+	extra, _ := meta["extra_overrides"].(map[string]any)
+	resText := ""
+	if sv.ResolversFile != "" {
+		if b, err := os.ReadFile(sv.ResolversFile); err == nil {
+			resText = string(b)
+		}
+	}
+	return map[string]any{
+		"name": name, "engine": sv.Engine,
+		"domains":        sv.Domains,
+		"key":            cfg["ENCRYPTION_KEY"],
+		"method":         cfg["DATA_ENCRYPTION_METHOD"],
+		"overrides":      extra,
+		"resolvers_text": resText,
+	}
+}
+
+func (a *App) SaveEngineBinary(engine, binary string) map[string]any {
+	engines := core.SaveEngine(a.dataDir, engine, map[string]any{"binary": binary})
+	return map[string]any{"ok": true, "engines": engines}
+}
+
+func (a *App) GetTemplate(engine string) map[string]any {
+	tpl, err := core.GetTemplate(a.dataDir, engine)
+	return map[string]any{"ok": err == nil, "template": tpl, "error": errStr(err)}
+}
+
+func (a *App) SaveTemplate(engine, template string) Result {
+	err := core.SaveTemplate(a.dataDir, engine, template)
+	if err != nil {
+		return res(false, err.Error())
+	}
+	return res(true, "template saved")
+}
+
+func (a *App) SaveSettings(updates map[string]any) map[string]any {
+	return map[string]any{"ok": true, "settings": core.SaveSettings(a.dataDir, updates)}
+}
+
+// GetLog tails the launcher log of one server.
+func (a *App) GetLog(name string) string {
+	sv := core.GetServer(a.profilesDir, a.dataDir, name)
+	if sv == nil {
+		return ""
+	}
+	p := filepath.Join(sv.Dir, "run", "launcher.log")
+	b, err := os.ReadFile(p)
+	if err != nil {
+		return ""
+	}
+	s := string(b)
+	if len(s) > 8000 {
+		s = s[len(s)-8000:]
+	}
+	return s
+}
+
+func errStr(err error) string {
+	if err == nil {
+		return ""
+	}
+	return err.Error()
+}
+
+func jsonUnmarshal(b []byte, v any) error { return json.Unmarshal(b, v) }

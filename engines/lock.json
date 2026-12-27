@@ -1,0 +1,28 @@
+{
+  "masterdns": {
+    "repo": "https://github.com/masterking32/MasterDnsVPN",
+    "commit": "PIN_BEFORE_RELEASE",
+    "license": "MIT",
+    "build": "go build -trimpath -o clients/masterdns-client-windows-amd64.exe ./cmd/client",
+    "notes": "pin the exact commit before each release and record sha256 of the binary"
+  },
+  "stormdns": {
+    "repo": "https://github.com/nullroute1970/StormDNS",
+    "commit": "PIN_BEFORE_RELEASE",
+    "license": "MIT",
+    "build": "go build -trimpath -o clients/stormdns-client-windows-amd64.exe ./cmd/client",
+    "notes": "adjust the client package path to the upstream layout at pin time"
+  },
+  "cottendns": {
+    "repo": "https://github.com/TaJirax/cottenDNS",
+    "commit": "PIN_BEFORE_RELEASE",
+    "license": "MIT",
+    "build": "go build -trimpath -o clients/cottendns-client-windows-amd64.exe ./cmd/client"
+  },
+  "soar": {
+    "repo": "https://github.com/getlantern/soar",
+    "version": "v0.2.6",
+    "license": "Apache-2.0",
+    "build": "library-only upstream: requires a custom SOCKS5 wrapper client; placeholder for Phase 2"
+  }
+}

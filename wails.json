@@ -1,0 +1,16 @@
+{
+  "$schema": "https://wails.io/schemas/config.v2.json",
+  "name": "DNSForge",
+  "outputfilename": "DNSForge",
+  "frontend:install": "",
+  "frontend:build": "",
+  "frontend:dev:watcher": "",
+  "frontend:dev:serverUrl": "auto",
+  "author": { "name": "DNSForge contributors" },
+  "info": {
+    "productName": "DNSForge",
+    "productVersion": "0.1.0",
+    "copyright": "MIT",
+    "comments": "Multi-engine DNS tunnel manager"
+  }
+}

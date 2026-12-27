@@ -1,0 +1,289 @@
+// DNSForge dashboard — talks to Wails bindings (window.go.main.App),
+// with a browser-preview fallback so the UI can be tested outside the app.
+"use strict";
+
+const $ = id => document.getElementById(id);
+let S = null, lang = "fa", editing = null;
+
+const I18N = {
+  fa: {
+    test:"تست هوشمند", best:"اتصال بهترین سرور", multi:"اتصال چندسروره", stop:"قطع همه",
+    status:"وضعیت", mode:"حالت", balancer:"پروکسی واحد (بالانسر)", instances:"نمونه‌های فعال",
+    lasttest:"آخرین تست", servers:"سرورها و نتایج", noresults:"هنوز تستی اجرا نشده — «تست هوشمند» را اجرا کن.",
+    colServer:"سرور", colEngine:"موتور", colDomains:"دامنه‌ها", colState:"وضعیت",
+    colLat:"تاخیر", colLoss:"Loss", colSpeed:"سرعت", colRes:"ریزولور",
+    addserver:"افزودن / ویرایش سرور", addhint:"(قالب مشترک؛ فقط دامنه/کلید/متد تفاوت دارد)",
+    name:"نام", engine:"موتور", method:"متد", domains:"دامنه‌ها", key:"کلید",
+    overrides:"override ها (JSON):", save:"ذخیره", cancel:"انصراف از ویرایش",
+    engines:"موتورها و باینری‌ها", logs:"لاگ سرور", show:"نمایش",
+    modes:{idle:"خاموش",testing:"در حال تست",best:"بهترین سرور",multi:"چندسروره"},
+    openProxy:"⚠️ سرور با 0.0.0.0 و بدون احراز هویت — پروکسی باز روی شبکه!",
+    delQ:"سرور حذف شود؟", multiQ:"چند سرور فعال شود؟", saved:"ذخیره شد",
+    preview:"(حالت پیش‌نمایش مرورگر — داده قلابی)", noLog:"(لاگی موجود نیست)",
+  },
+  en: {
+    test:"Smart test", best:"Connect best", multi:"Multi-server", stop:"Stop all",
+    status:"Status", mode:"Mode", balancer:"Balancer (single port)", instances:"Running instances",
+    lasttest:"Last test", servers:"Servers & results", noresults:"No test yet — run the Smart test.",
+    colServer:"Server", colEngine:"Engine", colDomains:"Domains", colState:"State",
+    colLat:"Latency", colLoss:"Loss", colSpeed:"Speed", colRes:"Resolvers",
+    addserver:"Add / edit server", addhint:"(shared template; only domain/key/method differ)",
+    name:"Name", engine:"Engine", method:"Method", domains:"Domains", key:"Key",
+    overrides:"Overrides (JSON):", save:"Save", cancel:"Cancel edit",
+    engines:"Engines & binaries", logs:"Server log", show:"Show",
+    modes:{idle:"Idle",testing:"Testing",best:"Best server",multi:"Multi-server"},
+    openProxy:"⚠️ Server with 0.0.0.0 and no auth — open proxy on your LAN!",
+    delQ:"Delete this server?", multiQ:"How many servers?", saved:"Saved",
+    preview:"(browser preview mode — mock data)", noLog:"(no log)",
+  }
+};
+
+// ---------------- bridge (Wails or fallback) ----------------
+const App = window.go?.main?.App;
+const bridge = App ? {
+  getState: () => App.GetState(),
+  startTest: () => App.StartTest(),
+  connectBest: () => App.ConnectBest(),
+  connectMulti: n => App.ConnectMulti(n),
+  stopAll: () => App.DisconnectAll(),
+  createServer: p => App.CreateServer(p),
+  updateServer: p => App.UpdateServer(p),
+  deleteServer: n => App.DeleteServer(n),
+  serverDetail: n => App.GetServerDetail(n),
+  saveEngine: (e,b) => App.SaveEngineBinary(e,b),
+  getTemplate: e => App.GetTemplate(e),
+  saveTemplate: (e,t) => App.SaveTemplate(e,t),
+  saveSettings: s => App.SaveSettings(s),
+  getLog: n => App.GetLog(n),
+} : null;
+
+function mockState(){
+  const mk = (name, engine, dom, alive, med, loss, sp) => ({
+    name, engine, engine_label: engine, domains: dom,
+    key_masked: "abcd…wxyz", has_key: true, port: 18100, listen_ip: "127.0.0.1",
+    encryption_method: 1, resolvers_count: 12, binary: "mock", insecure_open_proxy: false,
+  });
+  return {
+    mode:"multi", busy:false, mode_detail:"2 instance(s) up — balancer on 127.0.0.1:1080",
+    test_progress:"", last_test_ts: Date.now()/1000 - 120, version:"preview",
+    servers:[ mk("demo-turbo","masterdns",["t1.demo.test"]),
+      mk("demo-normal","masterdns",["t2.demo.test"]),
+      mk("demo-lossy","cottendns",["t3.demo.test"]),
+      mk("demo-dead","stormdns",["t4.demo.test"]) ],
+    instances:[
+      {name:"demo-turbo",mode:"run",status:"online",port:18100,median_ms:92,loss_pct:0,restart_count:0},
+      {name:"demo-normal",mode:"run",status:"online",port:18101,median_ms:180,loss_pct:4,restart_count:1}],
+    balancer:{port:1080,bind:"127.0.0.1",running:true,healthy:["demo-turbo","demo-normal"]},
+    settings:{balancer_port:1080,probes:5,download_kb:200,test_concurrency:3},
+    results:{
+      "demo-turbo":{alive:true,median_ms:91,loss_pct:0,speed_bps:4.7e6,latencies:[88,94,90,95,89]},
+      "demo-normal":{alive:true,median_ms:180,loss_pct:4,speed_bps:1.4e6,latencies:[178,183,190,175,182]},
+      "demo-lossy":{alive:true,median_ms:320,loss_pct:22,speed_bps:8.9e5,latencies:[300,360,330]},
+      "demo-dead":{alive:false,reason:"port never came up"}},
+    engines:{
+      masterdns:{key:"masterdns",label:"MasterDNS",binary:"",note:""},
+      stormdns:{key:"stormdns",label:"StormDNS",binary:"",note:""},
+      cottendns:{key:"cottendns",label:"CottenDNS / CottenMax",binary:"",note:""},
+      soar:{key:"soar",label:"Soar (custom)",binary:"",note:""}},
+  };
+}
+
+const api = bridge ? bridge : {
+  async getState(){ return mockState(); },
+  async startTest(){ return {ok:true,msg:"(preview)"}; },
+  async connectBest(){ return {ok:true,msg:"(preview)"}; },
+  async connectMulti(){ return {ok:true,msg:"(preview)"}; },
+  async stopAll(){ return {ok:true,msg:"(preview)"}; },
+  async createServer(){ return {ok:false,msg:"(preview only)"}; },
+  async updateServer(){ return {ok:false,msg:"(preview only)"}; },
+  async deleteServer(){ return {ok:true}; },
+  async serverDetail(){ return {error:"preview"}; },
+  async saveEngine(){ return {ok:true}; },
+  async saveSettings(){ return {ok:true}; },
+  async getLog(){ return "(preview) no log"; },
+};
+
+// ---------------- helpers ----------------
+const t = k => I18N[lang][k];
+const fmtMs = x => x ? Math.round(x)+"ms" : "—";
+const fmtSp = x => !x ? "—" : x > 1048576 ? (x/1048576).toFixed(2)+" MB/s" : Math.round(x/1024)+" KB/s";
+const ago = ts => { if(!ts) return "—"; const d = (Date.now()/1000 - ts)|0;
+  if(d<60) return d+"s"; if(d<3600) return (d/60|0)+"m"; if(d<86400) return (d/3600|0)+"h";
+  return (d/86400|0)+"d"; };
+function toast(m){ const el=$("toast")||mkToast(); el.textContent=m; el.classList.add("show");
+  clearTimeout(el._h); el._h=setTimeout(()=>el.classList.remove("show"),2600); }
+function mkToast(){ const el=document.createElement("div"); el.className="toast";
+  document.body.appendChild(el); $("toast",1); window.__toast=el; return el; }
+function $(id, _unused){ return document.getElementById(id) || (id==="toast" ? window.__toast : null); }
+
+function applyLang(){
+  document.documentElement.lang = lang;
+  document.documentElement.dir = lang === "fa" ? "rtl" : "ltr";
+  document.querySelectorAll("[data-i]").forEach(el => {
+    const v = t(el.dataset.i);
+    if (typeof v === "string") el.textContent = v;
+  });
+  $("t-title").textContent = lang==="fa" ? "DNSForge" : "DNSForge";
+  document.querySelectorAll("button, input, select, textarea").forEach(el=>{
+    if (el._i) el.placeholder = el._i[lang] ?? el.placeholder;
+  });
+}
+
+function spark(lat){
+  if(!lat||!lat.length) return "";
+  const w=110,h=34,mx=Math.max(...lat),mn=Math.min(...lat);
+  const pts=lat.map((v,i)=>{
+    const x=lat.length===1?w/2:(i*w/(lat.length-1));
+    const y=h-4-((v-mn)/Math.max(1,mx-mn))*(h-10);
+    return x.toFixed(1)+","+y.toFixed(1);}).join(" ");
+  return `<svg style="height:34px;width:110px" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
+    <polyline points="${pts}" fill="none" stroke="#22d3ee" stroke-width="2"/></svg>`;
+}
+
+// ---------------- render ----------------
+function render(){
+  if(!S) return;
+  if(!document.getElementById("toast")) mkToast();
+  applyLang();
+  $("ver").textContent = "v"+(S.version||"");
+  $("hdot").classList.toggle("on", (S.instances||[]).some(i=>i.status==="online"&&i.mode==="run"));
+  $("st-mode").textContent = t("modes")[S.mode] || S.mode;
+  const b = S.balancer || {};
+  $("st-bal").textContent = b.running ? `${b.bind}:${b.port}` : "—";
+  $("st-bal").style.color = b.running ? "var(--ok)" : "var(--mut)";
+  $("st-inst").textContent = (S.instances||[]).filter(i=>i.mode==="run").length;
+  $("st-last").textContent = ago(S.last_test_ts);
+  $("mode-detail").textContent = S.mode_detail || "";
+  const busy = S.busy;
+  ["btn-test","btn-best","btn-multi"].forEach(id=>$(id).disabled = busy);
+  $("btn-stop").disabled = !busy && S.mode==="idle" && !(S.instances||[]).length;
+  const pw = $("progress-wrap");
+  if (S.mode==="testing"){
+    pw.style.display="block";
+    $("test-progress").textContent = S.test_progress || "…";
+    const p = S.test_progress?.startsWith("phase 3") ? 85 : S.test_progress?.startsWith("phase 2") ? 55 : 20;
+    $("progress-bar").style.width = p+"%";
+  } else pw.style.display = "none";
+  if ((S.servers||[]).some(s=>s.insecure_open_proxy)){
+    $("open-proxy-warning").style.display="block";
+    $("open-proxy-warning").textContent = t("openProxy");
+  } else $("open-proxy-warning").style.display="none";
+
+  const res = S.results || {};
+  const tb = $("tbody"); tb.innerHTML="";
+  (S.servers||[]).forEach(sv=>{
+    const r = res[sv.name] || {};
+    const inst = (S.instances||[]).find(i=>i.name===sv.name && i.mode==="run");
+    const state = r.alive ? `<span class="badge b-ok">🟢</span>`
+      : r.reason ? `<span class="badge b-bad">🔴</span>` : `<span class="badge b-mut">—</span>`;
+    const run = inst ? ` <span class="badge ${inst.status==="online"?"b-ok":inst.status==="unhealthy"?"b-warn":"b-bad"}">${inst.status}</span>` : "";
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td><b>${sv.name}</b>${sv.has_key?"":' <span class="badge b-bad">no key</span>'}</td>
+      <td><span class="badge b-mut">${sv.engine_label||sv.engine}</span></td>
+      <td class="mut small" style="white-space:normal">${(sv.domains||[]).join("<br>")||"—"}</td>
+      <td>${state}${run}</td>
+      <td>${fmtMs(r.median_ms ?? inst?.median_ms)}</td>
+      <td>${r.loss_pct!=null?r.loss_pct+"%":"—"}</td>
+      <td>${fmtSp(r.speed_bps ?? inst?.speed_bps)}</td>
+      <td class="small">${r.resolvers_alive!=null?`${r.resolvers_alive}/${r.resolvers_total}`:(sv.resolvers_count||"—")}</td>
+      <td>${spark(r.latencies)}
+        <button class="small" data-log="${sv.name}">log</button>
+        <button class="small" data-edit="${sv.name}">✎</button>
+        <button class="small" data-del="${sv.name}">🗑</button></td>`;
+    tb.appendChild(tr);
+  });
+  $("no-results").style.display = Object.keys(res).length ? "none" : "block";
+  // selects
+  const enames = Object.keys(S.engines||{});
+  const sel = $("sv-engine");
+  if (sel.options.length !== enames.length){
+    sel.innerHTML = enames.map(n=>`<option value="${n}">${S.engines[n].label||n}</option>`).join("");
+  }
+  $("log-server").innerHTML = (S.servers||[]).map(s=>`<option value="${s.name}">${s.name}</option>`).join("");
+  // engine rows
+  const er = $("engines-rows"); er.innerHTML="";
+  enames.forEach(n=>{
+    const e = S.engines[n];
+    const row = document.createElement("div");
+    row.className = "row"; row.style.marginBottom = "6px";
+    row.innerHTML = `<b class="small" style="min-width:170px">${e.label||n}</b>
+      <input dir="ltr" style="width:300px" data-bin="${n}" value="${(e.binary||"").replace(/"/g,"&quot;")}"
+        placeholder="path\\to\\client.exe">
+      <button class="small" data-binsave="${n}">${t("saved")==="ذخیره شد"?"ذخیره":"save"}</button>
+      <span class="mut small">${e.note||""}</span>`;
+    er.appendChild(row);
+  });
+  // settings inputs
+  const st = S.settings || {};
+  [["set-bal",st.balancer_port]].forEach(()=>{});
+}
+
+async function refresh(){
+  try{ S = await api.getState(); render(); } catch(e){ console.warn(e); }
+}
+
+// ---------------- events ----------------
+$("btn-test").onclick = async ()=>{ const r = await api.startTest(); toast(r.msg||""); };
+$("btn-best").onclick = async ()=>{ const r = await api.connectBest(); toast(r.msg||""); };
+$("btn-multi").onclick = async ()=>{
+  const c = prompt(t("multiQ"), "2"); if(!c) return;
+  const r = await api.connectMulti(parseInt(c)||2); toast(r.msg||""); };
+$("btn-stop").onclick = async ()=>{ const r = await api.stopAll(); toast(r.msg||""); };
+$("btn-lang").onclick = ()=>{ lang = lang==="fa" ? "en" : "fa"; applyLang(); render(); };
+
+$("btn-sv-save").onclick = async ()=>{
+  const body = { name: editing || $("sv-name").value.trim(),
+    engine: $("sv-engine").value, method: parseInt($("sv-method").value),
+    domains: $("sv-domains").value, key: $("sv-key").value,
+    resolvers_text: $("sv-resolvers").value,
+    overrides: $("sv-overrides").value || "{}" };
+  const r = editing ? await api.updateServer(body) : await api.createServer(body);
+  toast(r.msg || r.error || "");
+  if (r.ok){ resetForm(); refresh(); }
+};
+$("btn-sv-cancel").onclick = ()=> resetForm();
+function resetForm(){
+  ["sv-name","sv-domains","sv-key","sv-resolvers"].forEach(id=>$(id).value="");
+  $("sv-name").disabled=false; $("sv-engine").disabled=false;
+  $("sv-method").value="1"; $("sv-overrides").value="{}";
+  $("sv-editing").textContent=""; editing=null;
+  $("btn-sv-cancel").style.display="none";
+}
+async function loadEdit(name){
+  const d = await api.serverDetail(name);
+  if (d.error){ toast(d.error); return; }
+  editing = name;
+  $("sv-name").value=name; $("sv-name").disabled=true;
+  $("sv-engine").value=d.engine; $("sv-engine").disabled=true;
+  $("sv-method").value=String(d.method??"1");
+  $("sv-domains").value=(d.domains||[]).join(", ");
+  $("sv-key").value=d.key||"";
+  $("sv-resolvers").value=d.resolvers_text||"";
+  $("sv-overrides").value=JSON.stringify(d.overrides||{});
+  $("sv-editing").textContent=name;
+  $("btn-sv-cancel").style.display="inline-block";
+}
+$("btn-log").onclick = async ()=>{
+  $("log-out").textContent = await api.getLog($("log-server").value) || t("noLog"); };
+
+document.addEventListener("click", async e=>{
+  const d = e.target?.dataset || {};
+  if (d.log){ $("log-out").textContent = await api.getLog(d.log) || t("noLog"); }
+  if (d.edit){ loadEdit(d.edit); }
+  if (d.del){
+    if (!confirm(t("delQ"))) return;
+    const r = await api.deleteServer(d.del); toast(r.msg||""); refresh();
+  }
+  if (d.binsave){
+    const inp = document.querySelector(`input[data-bin="${d.binsave}"]`);
+    await api.saveEngine(d.binsave, inp.value);
+    toast(t("saved")); refresh();
+  }
+});
+
+applyLang(); refresh(); setInterval(refresh, 2000);
+if (!bridge) {
+  document.body.insertAdjacentHTML("afterbegin",
+    `<div class="warn-note" style="max-width:1040px;margin:12px auto">${t("preview")}</div>`);
+}

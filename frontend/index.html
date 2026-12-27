@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>DNSForge</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1><span class="dot" id="hdot"></span> <span id="t-title">DNSForge</span>
+      <span class="ver" id="ver"></span></h1>
+    <div class="btns">
+      <button class="primary" id="btn-test">🧪 <span data-i="test"></span></button>
+      <button class="green" id="btn-best">⚡ <span data-i="best"></span></button>
+      <button id="btn-multi">🔀 <span data-i="multi"></span></button>
+      <button class="red" id="btn-stop">⏹ <span data-i="stop"></span></button>
+      <button id="btn-lang">EN/فا</button>
+    </div>
+  </header>
+
+  <div class="card">
+    <h2 data-i="status"></h2>
+    <div class="grid">
+      <div class="stat"><div class="t" data-i="mode"></div><div class="v" id="st-mode">—</div></div>
+      <div class="stat"><div class="t" data-i="balancer"></div><div class="v" id="st-bal">—</div></div>
+      <div class="stat"><div class="t" data-i="instances"></div><div class="v" id="st-inst">0</div></div>
+      <div class="stat"><div class="t" data-i="lasttest"></div><div class="v" id="st-last">—</div></div>
+    </div>
+    <div id="progress-wrap" style="display:none">
+      <div class="mut small" id="test-progress"></div>
+      <div class="progress"><i id="progress-bar"></i></div>
+    </div>
+    <div class="warn-note" id="open-proxy-warning" style="display:none"></div>
+    <div class="mut small" id="mode-detail"></div>
+  </div>
+
+  <div class="card">
+    <h2 data-i="servers"></h2>
+    <table id="tbl">
+      <thead><tr>
+        <th data-i="col-server"></th><th data-i="col-engine"></th><th data-i="col-domains"></th>
+        <th data-i="col-state"></th><th data-i="col-lat"></th><th data-i="col-loss"></th>
+        <th data-i="col-speed"></th><th data-i="col-res"></th><th></th>
+      </tr></thead>
+      <tbody id="tbody"></tbody>
+    </table>
+    <div class="mut small" id="no-results" style="display:none" data-i="noresults"></div>
+  </div>
+
+  <div class="card">
+    <h2><span data-i="addserver"></span> <span class="mut small" data-i="addhint"></span></h2>
+    <div class="row" style="margin-bottom:8px">
+      <span class="mut small" data-i="name"></span><input id="sv-name" style="width:140px">
+      <span class="mut small" data-i="engine"></span><select id="sv-engine"></select>
+      <span class="mut small" data-i="method"></span>
+      <select id="sv-method"><option value="0">0</option><option value="1" selected>1 — XOR</option>
+        <option value="2">2 — ChaCha20</option><option value="3">3 — AES-128-GCM</option>
+        <option value="4">4 — AES-192-GCM</option><option value="5">5 — AES-256-GCM</option></select>
+    </div>
+    <div class="row" style="margin-bottom:8px">
+      <span class="mut small" data-i="domains"></span>
+      <input id="sv-domains" class="wide" style="width:320px" placeholder="a.example.com, b.example.com" dir="ltr">
+      <span class="mut small" data-i="key"></span>
+      <input id="sv-key" style="width:260px" dir="ltr">
+    </div>
+    <textarea id="sv-resolvers" dir="ltr" rows="3" placeholder="1.1.1.1&#10;8.8.8.8:53"></textarea>
+    <div class="row" style="margin-top:8px">
+      <span class="mut small" data-i="overrides"></span>
+      <input id="sv-overrides" style="width:280px" value="{}" dir="ltr">
+    </div>
+    <div class="row" style="margin-top:10px">
+      <button class="green" id="btn-sv-save">💾 <span data-i="save"></span></button>
+      <button id="btn-sv-cancel" style="display:none" data-i="cancel"></button>
+      <span class="mut small" id="sv-editing"></span>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2 data-i="engines"></h2>
+    <div id="engines-rows"></div>
+  </div>
+
+  <div class="card">
+    <h2 data-i="logs"></h2>
+    <div class="row">
+      <select id="log-server"></select>
+      <button id="btn-log" data-i="show"></button>
+    </div>
+    <pre id="log-out"></pre>
+  </div>
+</div>
+<script src="app.js"></script>
+</body>
+</html>
