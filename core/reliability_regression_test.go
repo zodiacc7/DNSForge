@@ -1,0 +1,112 @@
+package core
+
+import (
+	"encoding/base64"
+	"net"
+	"testing"
+	"time"
+)
+
+func TestBalancerRequiresConfiguredAuthentication(t *testing.T) {
+	client, server := net.Pipe()
+	b := NewBalancer("127.0.0.1", 1080, NewManager("", ""), "user", "pass")
+	done := make(chan struct{})
+	go func() {
+		b.handle(server)
+		close(done)
+	}()
+	if _, err := client.Write([]byte{5, 1, 0}); err != nil {
+		t.Fatal(err)
+	}
+	reply := make([]byte, 2)
+	if _, err := client.Read(reply); err != nil {
+		t.Fatal(err)
+	}
+	if reply[0] != 5 || reply[1] != 0xff {
+		t.Fatalf("unexpected method selection: %v", reply)
+	}
+	_ = client.Close()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("handler did not exit")
+	}
+}
+
+func TestBalancerRejectsTruncatedSOCKSRequest(t *testing.T) {
+	client, server := net.Pipe()
+	b := NewBalancer("127.0.0.1", 1080, NewManager("", ""), "", "")
+	done := make(chan struct{})
+	go func() {
+		b.handle(server)
+		close(done)
+	}()
+	if _, err := client.Write([]byte{5, 1, 0}); err != nil {
+		t.Fatal(err)
+	}
+	reply := make([]byte, 2)
+	if _, err := client.Read(reply); err != nil {
+		t.Fatal(err)
+	}
+	if reply[1] != 0 {
+		t.Fatalf("unexpected method selection: %v", reply)
+	}
+	if _, err := client.Write([]byte{5, 1, 0, 3, 10, 'x'}); err != nil {
+		t.Fatal(err)
+	}
+	_ = client.Close()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("handler did not exit")
+	}
+}
+
+func TestBalancerPickSkipsUnhealthyInstances(t *testing.T) {
+	m := NewManager("", "")
+	m.instances["online"] = &Instance{Name: "online", Mode: "run", Status: "online", Port: 18001}
+	m.instances["unhealthy"] = &Instance{Name: "unhealthy", Mode: "run", Status: "unhealthy", Port: 18002}
+	m.instances["dead"] = &Instance{Name: "dead", Mode: "run", Status: "dead", Port: 18003}
+	b := NewBalancer("127.0.0.1", 1080, m, "", "")
+	got := b.pick(nil)
+	if got == nil || got.Name != "online" {
+		t.Fatalf("picked %#v, want online instance", got)
+	}
+}
+
+func TestStartTestRejectsActiveRunInstances(t *testing.T) {
+	m := NewManager(t.TempDir(), t.TempDir())
+	m.instances["active"] = &Instance{Name: "active", Mode: "run", Status: "online"}
+	ok, msg := m.StartTest(nil)
+	if ok || msg == "" {
+		t.Fatalf("StartTest = %v, %q; want rejection", ok, msg)
+	}
+	if m.busy {
+		t.Fatal("rejected test must not set busy")
+	}
+}
+
+func TestRankIgnoresStaleResults(t *testing.T) {
+	m := NewManager("", "")
+	m.results = map[string]map[string]any{
+		"stale-fast": {"alive": true, "loss_pct": 0.0, "median_ms": 1.0, "tested_at": float64(time.Now().Add(-20 * time.Minute).Unix())},
+		"fresh-slow": {"alive": true, "loss_pct": 5.0, "median_ms": 500.0, "tested_at": float64(time.Now().Unix())},
+	}
+	got := m.rank([]Server{{Name: "stale-fast"}, {Name: "fresh-slow"}}, "best", 1)
+	if len(got) != 2 || got[0].Name != "fresh-slow" {
+		t.Fatalf("rank order = %#v", got)
+	}
+}
+
+func TestValidateSoarPublicKey(t *testing.T) {
+	valid := base64.StdEncoding.EncodeToString(make([]byte, 32))
+	if err := validateEngineKey("soar", valid); err != nil {
+		t.Fatalf("valid key rejected: %v", err)
+	}
+	if err := validateEngineKey("soar", "not-a-key"); err == nil {
+		t.Fatal("invalid Soar key accepted")
+	}
+	if err := validateEngineKey("masterdns", "any-key-format"); err != nil {
+		t.Fatalf("non-Soar key validation changed: %v", err)
+	}
+}
