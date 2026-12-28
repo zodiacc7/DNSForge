@@ -3,10 +3,11 @@
 "use strict";
 
 const $ = id => document.getElementById(id);
-let S = null, lang = "fa", editing = null, armedDel = null, armedTimer = null;
+let S = null, lang = "fa", editing = null, armedDel = null, armedTimer = null, resolverSets = [], deleteAllArmed = false;
 
 const I18N = {
   fa: {
+    network:"اشتراک شبکه", networkHint:"تنظیم SOCKS5 برای دسترسی دستگاه‌های شبکه محلی.", bindAddress:"آدرس اتصال", proxyPort:"پورت", socksUser:"نام کاربری SOCKS5", socksPass:"رمز عبور SOCKS5", saveNetwork:"ذخیره تنظیمات شبکه", networkSecurity:"برای اشتراک LAN هر دو مشخصه احراز هویت اجباری است.", deleteAll:"حذف همه سرورها", showAll:"نمایش همه", resolverSet:"مجموعه Resolver", loadSet:"بارگذاری", saveSet:"ذخیره مجموعه", deleteSet:"حذف مجموعه", legacyResolvers:"Resolverهای قدیمی",
     test:"تست هوشمند", best:"اتصال بهترین سرور", multi:"اتصال چندسروره", stop:"قطع همه",
     multiNote:"اتصال‌های جدید بین تونل‌ها توزیع می‌شوند؛ پهنای‌باند یک اتصال واحد با هم جمع نمی‌شود.",
     soarKeyHint:"Base64 Ed25519 public key (32 bytes)",
@@ -31,6 +32,7 @@ const I18N = {
     preview:"(حالت پیش‌نمایش مرورگر — داده قلابی)", noLog:"(لاگی موجود نیست)",
   },
   en: {
+    network:"LAN sharing", networkHint:"Configure the local SOCKS5 endpoint for LAN devices.", bindAddress:"Bind address", proxyPort:"Port", socksUser:"SOCKS5 username", socksPass:"SOCKS5 password", saveNetwork:"Save network settings", networkSecurity:"Both credentials are required for LAN sharing.", deleteAll:"Delete all servers", showAll:"Show all", resolverSet:"Resolver set", loadSet:"Load", saveSet:"Save set", deleteSet:"Delete set", legacyResolvers:"Legacy resolvers",
     test:"Smart test", best:"Connect best", multi:"Multi-server", stop:"Stop all",
     multiNote:"New TCP connections are distributed across tunnels; one transfer is not bandwidth-aggregated.",
     soarKeyHint:"Base64 Ed25519 public key (32 bytes)",
@@ -76,6 +78,11 @@ const bridge = App ? {
   getResolvers: () => App.GetResolvers(),
   importProfiles: (s,e) => App.ImportProfiles(s,e),
   saveResolvers: s => App.SaveResolvers(s),
+  getResolverSets: () => App.GetResolverSets(),
+  saveResolverSet: (n,s) => App.SaveResolverSet(n,s),
+  deleteResolverSet: n => App.DeleteResolverSet(n),
+  deleteAllServers: () => App.DeleteAllServers(),
+  getAllLogs: () => App.GetAllLogs(),
 } : null;
 
 function mockState(){
@@ -125,6 +132,11 @@ const api = bridge ? bridge : {
   async getResolvers(){ return ""; },
   async importProfiles(){ return {ok:false,msg:"(preview only)"}; },
   async saveResolvers(){ return {ok:true,msg:"(preview)"}; },
+  async getResolverSets(){ return []; },
+  async saveResolverSet(){ return {ok:true,msg:"(preview)"}; },
+  async deleteResolverSet(){ return {ok:true,msg:"(preview)"}; },
+  async deleteAllServers(){ return {ok:true,msg:"(preview)"}; },
+  async getAllLogs(){ return "(preview)"; },
 };
 
 // ---------------- helpers ----------------
@@ -186,8 +198,7 @@ function render(){
   if (S.mode==="testing"){
     pw.style.display="block";
     $("test-progress").textContent = S.test_progress || "…";
-    const p = S.test_progress?.startsWith("phase 3") ? 85 : S.test_progress?.startsWith("phase 2") ? 55 : 20;
-    $("progress-bar").style.width = p+"%";
+    $("progress-bar").style.width = "38%";
   } else pw.style.display = "none";
   if ((S.servers||[]).some(s=>s.insecure_open_proxy)){
     $("open-proxy-warning").style.display="block";
@@ -231,7 +242,15 @@ function render(){
   renderEngines(enames);
   // settings inputs
   const st = S.settings || {};
-  [["set-bal",st.balancer_port]].forEach(()=>{});
+  if (!$("network-panel").dataset.loaded) {
+    $("set-bind").value=st.balancer_bind||"127.0.0.1"; $("set-port").value=st.balancer_port||1080;
+    $("set-user").value=st.socks_user||""; $("set-pass").value=st.socks_pass||"";
+    $("network-panel").dataset.loaded="1";
+  }
+  if (!$("sv-resolver-set").dataset.loaded) {
+    $("sv-resolver-set").innerHTML='<option value="">Default</option>'+resolverSets.map(x=>'<option value="'+esc(x.name)+'">'+esc(x.name)+'</option>').join("");
+    $("sv-resolver-set").dataset.loaded="1";
+  }
 }
 
 // Engine rows are rebuilt only when the data changes and the user is not typing
@@ -287,7 +306,7 @@ $("sv-engine").addEventListener("change", syncEngineForm);
 $("btn-sv-save").onclick = async ()=>{
   const body = { name: editing || $("sv-name").value.trim(),
     engine: $("sv-engine").value, method: parseInt($("sv-method").value),
-    domains: $("sv-domains").value, key: $("sv-key").value,
+    domains: $("sv-domains").value, key: $("sv-key").value, resolver_set: $("sv-resolver-set").value,
     overrides: $("sv-overrides").value || "{}" };
   const r = editing ? await api.updateServer(body) : await api.createServer(body);
   toast(r.msg || r.error || "");
@@ -312,6 +331,8 @@ async function loadEdit(name){
   $("sv-domains").value=(d.domains||[]).join(", ");
   $("sv-key").value=d.key||"";
   $("sv-overrides").value=JSON.stringify(d.overrides||{});
+  $("sv-resolver-set").value=d.resolver_set||"";
+  setView("servers-panel");
   $("sv-editing").textContent=name;
   $("btn-sv-cancel").style.display="inline-block";
 }
@@ -319,6 +340,24 @@ $("btn-resolvers-save").onclick = async ()=>{ const r=await api.saveResolvers($(
 $("btn-import").onclick = async ()=>{ const raw=$("import-links").value.trim(); if(!raw){toast(lang==="fa"?"لینک کانفیگ را وارد کن":"Paste config links first");return;} const r=await api.importProfiles(raw,$("import-engine").value); toast(r.msg||""); if(r.ok){$("import-links").value="";$("global-resolvers").dataset.loaded="";refresh();} };
 $("btn-log").onclick = async ()=>{
   $("log-out").textContent = await api.getLog($("log-server").value) || t("noLog"); };
+$("btn-log-all").onclick=async()=>{$("log-out").textContent=await api.getAllLogs()||t("noLog");};
+$("btn-delete-all").onclick=async()=>{
+ if(!deleteAllArmed){deleteAllArmed=true;$("btn-delete-all").textContent=lang==="fa"?"برای تأیید دوباره کلیک کن":"Click again to confirm";setTimeout(()=>{deleteAllArmed=false;$("btn-delete-all").textContent=t("deleteAll");},4000);return;}
+ deleteAllArmed=false;const r=await api.deleteAllServers();$("btn-delete-all").textContent=t("deleteAll");toast(r.msg||"");refresh();
+};
+$("btn-resolver-set-save").onclick=async()=>{
+ const r=await api.saveResolverSet($("resolver-set-name").value,$("resolver-set-text").value);toast(r.msg||"");
+ if(r.ok){resolverSets=await api.getResolverSets();$("sv-resolver-set").dataset.loaded="";render();renderResolverSetOptions();}
+};
+$("btn-resolver-set-load").onclick=()=>{const x=resolverSets.find(x=>x.name===$("resolver-set-list").value);if(x){$("resolver-set-name").value=x.name;$("resolver-set-text").value=x.text||"";}};
+$("btn-resolver-set-delete").onclick=async()=>{
+ const n=$("resolver-set-list").value;if(!n){toast("Select a resolver set");return;}const r=await api.deleteResolverSet(n);toast(r.msg||"");
+ if(r.ok){resolverSets=await api.getResolverSets();$("sv-resolver-set").dataset.loaded="";render();renderResolverSetOptions();}
+};
+$("btn-network-save").onclick=async()=>{
+ const settings={balancer_bind:$("set-bind").value,balancer_port:parseInt($("set-port").value)||1080,socks_user:$("set-user").value,socks_pass:$("set-pass").value};
+ const r=await api.saveSettings(settings);toast(r.ok?"Saved":r.error||"Saved");$("network-panel").dataset.loaded="";refresh();
+};
 
 document.addEventListener("click", async e=>{
   const d = e.target?.dataset || {};
@@ -345,7 +384,22 @@ document.addEventListener("click", async e=>{
   }
 });
 
-applyLang(); refresh(); setInterval(refresh, 2000);
+function renderResolverSetOptions(){
+ $("resolver-set-list").innerHTML='<option value="">New resolver set</option>'+resolverSets.map(x=>'<option value="'+esc(x.name)+'">'+esc(x.name)+'</option>').join("");
+ $("sv-resolver-set").innerHTML='<option value="">Default</option>'+resolverSets.map(x=>'<option value="'+esc(x.name)+'">'+esc(x.name)+'</option>').join("");
+}
+async function loadResolverSets(){try{resolverSets=await api.getResolverSets();renderResolverSetOptions();}catch(e){console.warn(e);}}
+function setView(target){
+ const content=document.querySelector(".content");[...content.children].forEach(el=>el.style.display="none");
+ const show=id=>{const el=$(id);if(el)el.style.display="";};
+ if(!target||target==="overview"){["overview","status-panel","servers-panel"].forEach(show);target="overview";}
+ else if(target==="servers-panel"){["servers-panel","profile-panel"].forEach(show);}
+ else show(target);
+ document.querySelectorAll(".nav-link").forEach(a=>a.classList.toggle("active",a.getAttribute("href")==="#"+target));
+ const active=document.querySelector(".nav-link.active [data-i]");if(active)document.querySelector(".crumb b").textContent=active.textContent;
+}
+document.querySelectorAll(".nav-link").forEach(a=>a.addEventListener("click",e=>{e.preventDefault();setView(a.getAttribute("href").slice(1));}));
+applyLang();loadResolverSets();refresh();setView("overview");setInterval(refresh,2000);
 if (!bridge) {
   document.body.insertAdjacentHTML("afterbegin",
     `<div id="preview-banner" class="warn-note" style="max-width:1040px;margin:12px auto">${t("preview")}</div>`);
