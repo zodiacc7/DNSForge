@@ -746,7 +746,7 @@ func (m *Manager) runConnect(mode string, count int, all []Server, cancel chan s
 	defer m.finishOp("connecting")
 	s := LoadSettings(m.Data)
 	waitFor := time.Duration(toInt(s["test_instance_wait_s"], float64(75))) * time.Second
-	picks := m.rank(all, mode, count)
+	picks := m.rank(all)
 	target := count
 	if mode == "best" {
 		target = 1
@@ -875,7 +875,7 @@ func (m *Manager) runConnect(mode string, count int, all []Server, cancel chan s
 }
 
 // rank orders servers by cached results (alive first, low loss, low latency).
-func (m *Manager) rank(all []Server, mode string, count int) []Server {
+func (m *Manager) rank(all []Server) []Server {
 	m.mu.Lock()
 	res := m.results
 	m.mu.Unlock()
@@ -899,7 +899,10 @@ func (m *Manager) rank(all []Server, mode string, count int) []Server {
 		if a1 != b1 {
 			return a1 < b1
 		}
-		return a2 < b2
+		if a2 != b2 {
+			return a2 < b2
+		}
+		return out[i].Name < out[j].Name
 	})
 	return out
 }
