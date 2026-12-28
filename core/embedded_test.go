@@ -103,10 +103,31 @@ func TestResolveBinaryPriority(t *testing.T) {
 		t.Fatalf("override: resolveBinary = %q, want %q", got, overrideBin)
 	}
 
-	// The profile binary wins over everything.
-	sv.Binary = filepath.Join(override, "custom.exe")
-	if got := m.resolveBinary(sv); got != sv.Binary {
-		t.Fatalf("profile binary: resolveBinary = %q", got)
+	// An Engines-setting path wins while the file exists...
+	custom := filepath.Join(override, "custom.exe")
+	if err := os.WriteFile(custom, []byte("custom"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	SaveEngine(data, "masterdns", map[string]any{"binary": custom})
+	m.EnginesDir = ""
+	if got, src, missing := m.engineBinary("masterdns", false); got != custom || src != "custom" || missing {
+		t.Fatalf("custom: got %q src %q missing %v", got, src, missing)
+	}
+
+	// ...and a stale one is ignored: the embedded copy is used and the stale path is reported.
+	if err := os.Remove(custom); err != nil {
+		t.Fatal(err)
+	}
+	if got, src, missing := m.engineBinary("masterdns", false); src != "embedded" || !missing || got != "" {
+		t.Fatalf("stale custom: got %q src %q missing %v", got, src, missing)
+	}
+	if got := m.resolveBinary(sv); got == "" || filepath.Base(got) != name {
+		t.Fatalf("stale custom: resolveBinary = %q, want embedded", got)
+	}
+	// An empty binary clears the override.
+	SaveEngine(data, "masterdns", map[string]any{"binary": ""})
+	if _, _, missing := m.engineBinary("masterdns", false); missing {
+		t.Fatal("cleared override still reported missing")
 	}
 }
 

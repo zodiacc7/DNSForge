@@ -63,11 +63,17 @@ func (a *App) GetState() core.State {
 }
 
 func (a *App) StartTest() Result {
+	if a.mgr == nil {
+		return res(false, "not ready")
+	}
 	ok, msg := a.mgr.StartTest(nil)
 	return res(ok, msg)
 }
 
 func (a *App) ConnectBest() Result {
+	if a.mgr == nil {
+		return res(false, "not ready")
+	}
 	ok, msg := a.mgr.Connect("best", 1)
 	return res(ok, msg)
 }
@@ -76,11 +82,17 @@ func (a *App) ConnectMulti(count int) Result {
 	if count < 1 {
 		count = 2
 	}
+	if a.mgr == nil {
+		return res(false, "not ready")
+	}
 	ok, msg := a.mgr.Connect("multi", count)
 	return res(ok, msg)
 }
 
 func (a *App) DisconnectAll() Result {
+	if a.mgr == nil {
+		return res(true, "stopped")
+	}
 	cancelled := a.mgr.StopAll()
 	if cancelled {
 		return res(true, "test cancelled, everything stopped")
@@ -99,7 +111,9 @@ func (a *App) UpdateServer(p map[string]any) Result {
 }
 
 func (a *App) DeleteServer(name string) Result {
-	a.mgr.StopInstance(name)
+	if a.mgr != nil {
+		a.mgr.StopInstance(name)
+	}
 	ok, msg := core.DeleteServer(a.profilesDir, name)
 	return res(ok, msg)
 }

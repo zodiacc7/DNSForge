@@ -3,7 +3,7 @@
 "use strict";
 
 const $ = id => document.getElementById(id);
-let S = null, lang = "fa", editing = null;
+let S = null, lang = "fa", editing = null, armedDel = null, armedTimer = null;
 
 const I18N = {
   fa: {
@@ -16,7 +16,10 @@ const I18N = {
     name:"نام", engine:"موتور", method:"متد", domains:"دامنه‌ها", key:"کلید",
     overrides:"override ها (JSON):", save:"ذخیره", cancel:"انصراف از ویرایش",
     engines:"موتورها و باینری‌ها", logs:"لاگ سرور", show:"نمایش",
-    modes:{idle:"خاموش",testing:"در حال تست",best:"بهترین سرور",multi:"چندسروره"},
+    modes:{idle:"خاموش",testing:"در حال تست",connecting:"در حال اتصال",best:"بهترین سرور",multi:"چندسروره"},
+    srcCustom:"مسیر دستی", srcEmbedded:"داخل برنامه", srcDev:"clients/ (توسعه)", srcMissing:"پیدا نشد",
+    staleCustom:"⚠️ مسیر دستی ذخیره‌شده وجود ندارد؛ نسخه داخل برنامه استفاده می‌شود",
+    resetEngine:"بازگشت به نسخه داخل برنامه", sureDel:"مطمئنی؟", reasonLbl:"علت:",
     openProxy:"⚠️ سرور با 0.0.0.0 و بدون احراز هویت — پروکسی باز روی شبکه!",
     delQ:"سرور حذف شود؟", multiQ:"چند سرور فعال شود؟", saved:"ذخیره شد",
     preview:"(حالت پیش‌نمایش مرورگر — داده قلابی)", noLog:"(لاگی موجود نیست)",
@@ -31,7 +34,10 @@ const I18N = {
     name:"Name", engine:"Engine", method:"Method", domains:"Domains", key:"Key",
     overrides:"Overrides (JSON):", save:"Save", cancel:"Cancel edit",
     engines:"Engines & binaries", logs:"Server log", show:"Show",
-    modes:{idle:"Idle",testing:"Testing",best:"Best server",multi:"Multi-server"},
+    modes:{idle:"Idle",testing:"Testing",connecting:"Connecting",best:"Best server",multi:"Multi-server"},
+    srcCustom:"custom path", srcEmbedded:"built into DNSForge", srcDev:"clients/ (dev)", srcMissing:"not found",
+    staleCustom:"⚠️ the saved custom path does not exist; the built-in copy is used",
+    resetEngine:"use built-in copy", sureDel:"Sure?", reasonLbl:"Reason:",
     openProxy:"⚠️ Server with 0.0.0.0 and no auth — open proxy on your LAN!",
     delQ:"Delete this server?", multiQ:"How many servers?", saved:"Saved",
     preview:"(browser preview mode — mock data)", noLog:"(no log)",
@@ -105,6 +111,7 @@ const api = bridge ? bridge : {
 
 // ---------------- helpers ----------------
 const t = k => I18N[lang][k];
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmtMs = x => x ? Math.round(x)+"ms" : "—";
 const fmtSp = x => !x ? "—" : x > 1048576 ? (x/1048576).toFixed(2)+" MB/s" : Math.round(x/1024)+" KB/s";
 const ago = ts => { if(!ts) return "—"; const d = (Date.now()/1000 - ts)|0;
@@ -175,22 +182,23 @@ function render(){
     const r = res[sv.name] || {};
     const inst = (S.instances||[]).find(i=>i.name===sv.name && i.mode==="run");
     const state = r.alive ? `<span class="badge b-ok">🟢</span>`
-      : r.reason ? `<span class="badge b-bad">🔴</span>` : `<span class="badge b-mut">—</span>`;
+      : r.reason ? `<span class="badge b-bad" title="${esc(r.reason)}">🔴</span>
+          <div class="mut small" style="white-space:normal">${esc(r.reason)}</div>` : `<span class="badge b-mut">—</span>`;
     const run = inst ? ` <span class="badge ${inst.status==="online"?"b-ok":inst.status==="unhealthy"?"b-warn":"b-bad"}">${inst.status}</span>` : "";
     const tr = document.createElement("tr");
     tr.innerHTML = `
-      <td><b>${sv.name}</b>${sv.has_key?"":' <span class="badge b-bad">no key</span>'}</td>
-      <td><span class="badge b-mut">${sv.engine_label||sv.engine}</span></td>
-      <td class="mut small" style="white-space:normal">${(sv.domains||[]).join("<br>")||"—"}</td>
+      <td><b>${esc(sv.name)}</b>${sv.has_key?"":' <span class="badge b-bad">no key</span>'}</td>
+      <td><span class="badge b-mut">${esc(sv.engine_label||sv.engine)}</span></td>
+      <td class="mut small" style="white-space:normal">${(sv.domains||[]).map(esc).join("<br>")||"—"}</td>
       <td>${state}${run}</td>
       <td>${fmtMs(r.median_ms ?? inst?.median_ms)}</td>
       <td>${r.loss_pct!=null?r.loss_pct+"%":"—"}</td>
       <td>${fmtSp(r.speed_bps ?? inst?.speed_bps)}</td>
       <td class="small">${r.resolvers_alive!=null?`${r.resolvers_alive}/${r.resolvers_total}`:(sv.resolvers_count||"—")}</td>
       <td>${spark(r.latencies)}
-        <button class="small" data-log="${sv.name}">log</button>
-        <button class="small" data-edit="${sv.name}">✎</button>
-        <button class="small" data-del="${sv.name}">🗑</button></td>`;
+        <button class="small" data-log="${esc(sv.name)}">log</button>
+        <button class="small" data-edit="${esc(sv.name)}">✎</button>
+        <button class="small" data-del="${esc(sv.name)}">${armedDel===sv.name ? "✔ "+t("sureDel") : "🗑"}</button></td>`;
     tb.appendChild(tr);
   });
   $("no-results").style.display = Object.keys(res).length ? "none" : "block";
@@ -201,22 +209,37 @@ function render(){
     sel.innerHTML = enames.map(n=>`<option value="${n}">${S.engines[n].label||n}</option>`).join("");
   }
   $("log-server").innerHTML = (S.servers||[]).map(s=>`<option value="${s.name}">${s.name}</option>`).join("");
-  // engine rows
-  const er = $("engines-rows"); er.innerHTML="";
-  enames.forEach(n=>{
-    const e = S.engines[n];
-    const row = document.createElement("div");
-    row.className = "row"; row.style.marginBottom = "6px";
-    row.innerHTML = `<b class="small" style="min-width:170px">${e.label||n}</b>
-      <input dir="ltr" style="width:300px" data-bin="${n}" value="${(e.binary||"").replace(/"/g,"&quot;")}"
-        placeholder="path\\to\\client.exe">
-      <button class="small" data-binsave="${n}">${t("saved")==="ذخیره شد"?"ذخیره":"save"}</button>
-      <span class="mut small">${e.note||""}</span>`;
-    er.appendChild(row);
-  });
+  renderEngines(enames);
   // settings inputs
   const st = S.settings || {};
   [["set-bal",st.balancer_port]].forEach(()=>{});
+}
+
+// Engine rows are rebuilt only when the data changes and the user is not typing
+// in one of them (a 2-second re-render used to wipe the path being edited).
+let engSig = "";
+function renderEngines(enames){
+  const sig = JSON.stringify(S.engines || {}) + lang;
+  if (sig === engSig) return;
+  const active = document.activeElement;
+  if (active && active.dataset && active.dataset.bin) return;
+  engSig = sig;
+  const er = $("engines-rows"); er.innerHTML = "";
+  const srcLabel = { custom: t("srcCustom"), embedded: t("srcEmbedded"), dev: t("srcDev"), missing: t("srcMissing") };
+  enames.forEach(n=>{
+    const e = S.engines[n];
+    const row = document.createElement("div");
+    row.className = "row"; row.style.marginBottom = "6px"; row.style.flexWrap = "wrap";
+    const warn = e.custom_missing ? `<div class="warn-note small" style="width:100%">${t("staleCustom")}</div>` : "";
+    row.innerHTML = `<b class="small" style="min-width:170px">${esc(e.label||n)}</b>
+      <span class="badge b-mut">${esc(srcLabel[e.source] || e.source || "")}</span>
+      <input dir="ltr" style="width:300px" data-bin="${esc(n)}" value="${esc(e.binary||"")}"
+        placeholder="(${esc(t("srcEmbedded"))})">
+      <button class="small" data-binsave="${esc(n)}">${lang==="fa"?"ذخیره":"save"}</button>
+      <button class="small" data-binreset="${esc(n)}" title="${esc(t("resetEngine"))}">↺</button>
+      <span class="mut small">${esc(e.note||"")}</span>${warn}`;
+    er.appendChild(row);
+  });
 }
 
 async function refresh(){
@@ -226,9 +249,10 @@ async function refresh(){
 // ---------------- events ----------------
 $("btn-test").onclick = async ()=>{ const r = await api.startTest(); toast(r.msg||""); };
 $("btn-best").onclick = async ()=>{ const r = await api.connectBest(); toast(r.msg||""); };
+// prompt()/confirm() are not available in the Wails WebView, so inputs are inline.
 $("btn-multi").onclick = async ()=>{
-  const c = prompt(t("multiQ"), "2"); if(!c) return;
-  const r = await api.connectMulti(parseInt(c)||2); toast(r.msg||""); };
+  const n = parseInt($("multi-count").value, 10) || 2;
+  const r = await api.connectMulti(n); toast(r.msg||""); };
 $("btn-stop").onclick = async ()=>{ const r = await api.stopAll(); toast(r.msg||""); };
 $("btn-lang").onclick = ()=>{ lang = lang==="fa" ? "en" : "fa"; applyLang(); render(); };
 
@@ -272,13 +296,23 @@ document.addEventListener("click", async e=>{
   if (d.log){ $("log-out").textContent = await api.getLog(d.log) || t("noLog"); }
   if (d.edit){ loadEdit(d.edit); }
   if (d.del){
-    if (!confirm(t("delQ"))) return;
-    const r = await api.deleteServer(d.del); toast(r.msg||""); refresh();
+    // two clicks: first arms the button, second (within 4 s) deletes
+    if (armedDel !== d.del){
+      armedDel = d.del; clearTimeout(armedTimer);
+      armedTimer = setTimeout(()=>{ armedDel = null; render(); }, 4000);
+      render(); return;
+    }
+    armedDel = null; clearTimeout(armedTimer);
+    const r = await api.deleteServer(d.del); toast(r.msg||""); refresh(); return;
   }
   if (d.binsave){
-    const inp = document.querySelector(`input[data-bin="${d.binsave}"]`);
-    await api.saveEngine(d.binsave, inp.value);
-    toast(t("saved")); refresh();
+    const inp = [...document.querySelectorAll("input[data-bin]")].find(i => i.dataset.bin === d.binsave);
+    const r = await api.saveEngine(d.binsave, inp ? inp.value.trim() : "");
+    engSig = ""; toast(t("saved")); refresh(); return;
+  }
+  if (d.binreset){
+    await api.saveEngine(d.binreset, "");
+    engSig = ""; toast(t("saved")); refresh(); return;
   }
 });
 

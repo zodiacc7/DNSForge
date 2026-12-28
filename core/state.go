@@ -21,7 +21,7 @@ const defaultSettingsJSON = `{
   "port_base": 18100,
   "auto_restart": true,
   "auto_restart_max": 3,
-  "monitor_interval_s": 20,
+  "monitor_interval_s": 5,
   "socks_user": "",
   "socks_pass": ""
 }`

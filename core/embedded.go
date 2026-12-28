@@ -18,6 +18,15 @@ func SetEmbeddedEngines(fsys fs.FS) {
 	embeddedEngines = fsys
 }
 
+// embeddedHas reports whether the engine file `name` is compiled into this build.
+func embeddedHas(name string) bool {
+	if embeddedEngines == nil {
+		return false
+	}
+	_, err := fs.Stat(embeddedEngines, name)
+	return err == nil
+}
+
 // extractEmbeddedEngine writes the embedded engine `name` to the per-user cache
 // and returns the path to run. The cache directory is named after the first 8
 // bytes of the SHA-256 of the content, so a new DNSForge build never reuses an

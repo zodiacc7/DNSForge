@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"io"
 	"net"
+	"sort"
 	"strconv"
 	"sync"
 	"time"
@@ -12,17 +13,17 @@ import (
 // Balancer is the single-port SOCKS5 frontend spreading connections over
 // healthy tunnels with per-connection failover (port of the manager design).
 type Balancer struct {
-	bind    string
-	port    int
-	mgr     *Manager
-	user    string
-	pass    string
+	bind string
+	port int
+	mgr  *Manager
+	user string
+	pass string
+
+	mu      sync.Mutex // guards alive, stopped, ln
 	alive   bool
-	healthy []string
-	mu      sync.Mutex
-	stop    chan struct{}
+	stopped bool
 	ln      net.Listener
-	rr      int
+	rr      int // round-robin cursor; only touched under mgr.mu in pick
 }
 
 type BalancerState struct {
@@ -33,51 +34,55 @@ type BalancerState struct {
 }
 
 func NewBalancer(bind string, port int, mgr *Manager, user, pass string) *Balancer {
-	return &Balancer{bind: bind, port: port, mgr: mgr, user: user, pass: pass,
-		stop: make(chan struct{})}
+	return &Balancer{bind: bind, port: port, mgr: mgr, user: user, pass: pass}
 }
 
 func (b *Balancer) State() BalancerState {
-	return BalancerState{Port: b.port, Bind: b.bind, Running: b.alive, Healthy: b.healthy}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return BalancerState{Port: b.port, Bind: b.bind, Running: b.alive}
 }
 
-func (b *Balancer) Start() {
-	go b.serve()
+// Start binds the port synchronously, so a busy port is reported to the caller
+// instead of leaving a balancer that claims to run.
+func (b *Balancer) Start() error {
+	ln, err := net.Listen("tcp", net.JoinHostPort(b.bind, strconv.Itoa(b.port)))
+	if err != nil {
+		return err
+	}
+	b.mu.Lock()
+	if b.stopped {
+		b.mu.Unlock()
+		_ = ln.Close()
+		return nil
+	}
+	b.ln = ln
+	b.alive = true
+	b.mu.Unlock()
+	go b.accept(ln)
+	return nil
 }
 
 func (b *Balancer) Stop() {
-	select {
-	case <-b.stop:
-		return
-	default:
-		close(b.stop)
-	}
-	if b.ln != nil {
-		_ = b.ln.Close()
-	}
 	b.mu.Lock()
+	if b.stopped {
+		b.mu.Unlock()
+		return
+	}
+	b.stopped = true
 	b.alive = false
+	ln := b.ln
 	b.mu.Unlock()
+	if ln != nil {
+		_ = ln.Close()
+	}
 }
 
-func (b *Balancer) serve() {
-	ln, err := net.Listen("tcp", b.bind+":"+strconv.Itoa(b.port))
-	if err != nil {
-		return
-	}
-	b.ln = ln
-	b.mu.Lock()
-	b.alive = true
-	b.mu.Unlock()
+func (b *Balancer) accept(ln net.Listener) {
 	for {
 		conn, err := ln.Accept()
 		if err != nil {
-			select {
-			case <-b.stop:
-				return
-			default:
-			}
-			continue
+			return // listener closed by Stop
 		}
 		go b.handle(conn)
 	}
@@ -89,17 +94,16 @@ func (b *Balancer) pick(exclude map[string]bool) *Instance {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	var healthy []*Instance
-	names := []string{}
 	for n, i := range m.instances {
 		if i.Mode == "run" && (i.Status == "online" || i.Status == "unhealthy") && !exclude[n] {
 			healthy = append(healthy, i)
-			names = append(names, n)
 		}
 	}
 	if len(healthy) == 0 {
 		return nil
 	}
-	b.healthy = names
+	// stable order so round-robin does not depend on map iteration
+	sort.Slice(healthy, func(a, c int) bool { return healthy[a].Name < healthy[c].Name })
 	b.rr++
 	return healthy[b.rr%len(healthy)]
 }

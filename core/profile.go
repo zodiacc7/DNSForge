@@ -24,7 +24,6 @@ type Server struct {
 	Duplication      any      `json:"duplication"`
 	Engine           string   `json:"engine"`
 	EngineLabel      string   `json:"engine_label"`
-	Binary           string   `json:"binary"`
 	ResolversCount   int      `json:"resolvers_count"`
 	ResolversFile    string   `json:"-"`
 	InsecureOpen     bool     `json:"insecure_open_proxy"`
@@ -32,8 +31,6 @@ type Server struct {
 
 type serverMeta struct {
 	Engine        string          `json:"engine"`
-	Binary        string          `json:"binary"`
-	BinaryArgs    []string        `json:"binary_args,omitempty"`
 	ExtraOverride json.RawMessage `json:"extra_overrides,omitempty"`
 	Method        int             `json:"method,omitempty"`
 }
@@ -82,13 +79,9 @@ func ListServers(profilesDir, dataDir string) []Server {
 			HasKey:           toString2(cfg["ENCRYPTION_KEY"], "") != "",
 			Duplication:      cfg["PACKET_DUPLICATION_COUNT"],
 			Engine:           meta.Engine,
-			Binary:           meta.Binary,
 		}
 		if eng, ok := engines[meta.Engine]; ok {
 			sv.EngineLabel = eng.Label
-			if sv.Binary == "" {
-				sv.Binary = eng.Binary
-			}
 		} else {
 			sv.EngineLabel = meta.Engine
 		}
@@ -185,7 +178,9 @@ func CreateServer(profilesDir, dataDir string, p map[string]any) (bool, string) 
 	if res := strings.TrimSpace(toString2(p["resolvers_text"], "")); res != "" {
 		_ = os.WriteFile(filepath.Join(dir, "client_resolvers.txt"), []byte(res+"\n"), 0o644)
 	}
-	meta := serverMeta{Engine: engine, Binary: engines[engine].Binary, Method: method}
+	// The engine binary is deliberately NOT stored per profile: it is resolved
+	// at launch time (see Manager.engineBinary), so profiles never pin a stale path.
+	meta := serverMeta{Engine: engine, Method: method}
 	if mb, err := json.MarshalIndent(meta, "", "  "); err == nil {
 		_ = os.WriteFile(filepath.Join(dir, "server.json"), mb, 0o644)
 	}
@@ -235,7 +230,12 @@ func UpdateServer(profilesDir, dataDir string, p map[string]any) (bool, string) 
 }
 
 func DeleteServer(profilesDir, name string) (bool, string) {
-	dir := filepath.Join(profilesDir, SafeName(name))
+	safe := SafeName(name)
+	if safe == "" {
+		// An invalid name must never resolve to the profiles dir itself.
+		return false, ErrInvalidName.Error()
+	}
+	dir := filepath.Join(profilesDir, safe)
 	if !fileExists(dir) {
 		return false, ErrNotFound.Error()
 	}

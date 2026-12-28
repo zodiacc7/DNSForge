@@ -87,8 +87,14 @@ recovers after the server restarts.
 
 ## Resolution order at runtime
 
-1. binary set per profile (`server.json`)
-2. binary set per engine (Engines section, saved in `engines.json`)
-3. explicit override directories: `DNSFORGE_ENGINES_DIR` and the Manager's `EnginesDir`
-4. the engine embedded in `DNSForge.exe`, extracted to the user cache
-5. `clients/` next to the executable or in the working directory (development builds only)
+Profiles do not store an engine path. The engine is resolved at every launch:
+
+1. the path saved in the Engines section (`engines.json`), only if that file exists.
+   An empty path (the "use built-in copy" button, ↺) removes the override. A saved
+   path that no longer exists is ignored and reported in the UI.
+2. explicit override directories: `DNSFORGE_ENGINES_DIR` and the Manager's `EnginesDir`
+3. the engine embedded in `DNSForge.exe`, extracted to the user cache
+4. `clients/` next to the executable or in the working directory (development builds only)
+
+Profiles created by earlier versions may still hold a `binary` key in `server.json`.
+It is ignored.
