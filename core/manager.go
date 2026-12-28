@@ -234,11 +234,9 @@ func (m *Manager) launch(sv *Server, inst *Instance) bool {
 	runCfg := filepath.Join(runDir, "client_config.toml")
 	_ = os.WriteFile(runCfg, []byte(TOMLPatch(string(cfgRaw), overrides)), 0o644)
 
-	res := ""
+	res := sv.ResolversFile
 	if res == "" {
-		if sv.ResolversFile != "" {
-			res = sv.ResolversFile
-		} else if shared := filepath.Join(m.Data, "..", "resolvers.txt"); fileExists(shared) {
+		if shared := filepath.Join(m.Data, "..", "resolvers.txt"); fileExists(shared) {
 			res = shared
 		} else if shared := filepath.Join(filepath.Dir(m.Profiles), "resolvers.txt"); fileExists(shared) {
 			res = shared
