@@ -65,7 +65,7 @@ func newFakeProfiles(t *testing.T, names ...string) (profiles, data, bin string)
 	SaveEngine(data, "masterdns", map[string]any{"binary": bin})
 	for _, n := range names {
 		if ok, msg := CreateServer(profiles, data, map[string]any{"name": n, "engine": "masterdns",
-			"domains": "a.test.com", "key": "k12345678", "method": 1}); !ok {
+			"domains": n + ".test.com", "key": "k12345678", "method": 1}); !ok {
 			t.Fatal(msg)
 		}
 	}
