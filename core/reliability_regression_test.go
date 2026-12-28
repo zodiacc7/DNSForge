@@ -150,4 +150,14 @@ func TestSoarRequiresConcreteResolvers(t *testing.T) {
 	if !hasSoarResolverSource(profiles, data, "", "") {
 		t.Fatal("shared resolver file was not recognized")
 	}
+	if hasSoarResolverSource(profiles, data, "10.0.0.0/24", "") {
+		t.Fatal("shared resolver must not override a local CIDR-only list")
+	}
+	local := filepath.Join(profiles, "local-resolvers.txt")
+	if err := os.WriteFile(local, []byte("10.0.0.0/24\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if hasSoarResolverSource(profiles, data, "", local) {
+		t.Fatal("shared resolver must not override an existing local CIDR-only list")
+	}
 }
