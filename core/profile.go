@@ -106,6 +106,48 @@ func GetServer(profilesDir, dataDir, name string) *Server {
 	return nil
 }
 
+func hasConcreteResolverText(text string) bool {
+	for _, raw := range strings.Split(text, "\n") {
+		line := strings.TrimSpace(raw)
+		if i := strings.Index(line, "#"); i >= 0 {
+			line = strings.TrimSpace(line[:i])
+		}
+		if line != "" && !strings.Contains(line, "/") {
+			return true
+		}
+	}
+	return false
+}
+
+func hasSoarResolverSource(profilesDir, dataDir, candidateText, existingPath string) bool {
+	if hasConcreteResolverText(candidateText) {
+		return true
+	}
+	if existingPath != "" {
+		if b, err := os.ReadFile(existingPath); err == nil && hasConcreteResolverText(string(b)) {
+			return true
+		}
+	}
+	for _, path := range []string{
+		filepath.Join(filepath.Dir(profilesDir), "resolvers.txt"),
+		filepath.Join(dataDir, "resolvers.txt"),
+	} {
+		if b, err := os.ReadFile(path); err == nil && hasConcreteResolverText(string(b)) {
+			return true
+		}
+	}
+	if tpl, err := GetTemplate(dataDir, "soar"); err == nil {
+		if values, ok := TOMLParse(tpl)["RESOLVERS"].([]string); ok {
+			for _, value := range values {
+				if strings.TrimSpace(value) != "" && !strings.Contains(value, "/") {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
 func validateEngineKey(engine, key string) error {
 	if engine != "soar" {
 		return nil
@@ -157,6 +199,10 @@ func CreateServer(profilesDir, dataDir string, p map[string]any) (bool, string) 
 	if err := validateEngineKey(engine, key); err != nil {
 		return false, err.Error()
 	}
+	resolverText := strings.TrimSpace(toString2(p["resolvers_text"], ""))
+	if engine == "soar" && !hasSoarResolverSource(profilesDir, dataDir, resolverText, "") {
+		return false, "Soar requires at least one concrete resolver address; CIDR-only lists are not supported"
+	}
 	overrides := map[string]any{}
 	if raw := toString2(p["overrides"], ""); raw != "" {
 		if err := json.Unmarshal([]byte(raw), &overrides); err != nil {
@@ -190,7 +236,7 @@ func CreateServer(profilesDir, dataDir string, p map[string]any) (bool, string) 
 	if err := os.WriteFile(filepath.Join(dir, "client_config.toml"), []byte(text), 0o644); err != nil {
 		return false, err.Error()
 	}
-	if res := strings.TrimSpace(toString2(p["resolvers_text"], "")); res != "" {
+	if res := resolverText; res != "" {
 		_ = os.WriteFile(filepath.Join(dir, "client_resolvers.txt"), []byte(res+"\n"), 0o644)
 	}
 	// The engine binary is deliberately NOT stored per profile: it is resolved
@@ -214,6 +260,19 @@ func UpdateServer(profilesDir, dataDir string, p map[string]any) (bool, string) 
 	sv := GetServer(profilesDir, dataDir, name)
 	if sv == nil {
 		return false, ErrNotFound.Error()
+	}
+	if sv.Engine == "soar" {
+		candidate := ""
+		existing := sv.ResolversFile
+		if raw, ok := p["resolvers_text"]; ok {
+			candidate = toString2(raw, "")
+			if strings.TrimSpace(candidate) == "" {
+				existing = ""
+			}
+		}
+		if !hasSoarResolverSource(profilesDir, dataDir, candidate, existing) {
+			return false, "Soar requires at least one concrete resolver address; CIDR-only lists are not supported"
+		}
 	}
 	patch := map[string]any{}
 	if d := toString2(p["domains"], ""); d != "" {
