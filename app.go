@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sort"
 
 	"dnsforge/core"
 )
@@ -162,6 +163,7 @@ func (a *App) GetServerDetail(name string) map[string]any {
 		"method":         cfg["DATA_ENCRYPTION_METHOD"],
 		"overrides":      extra,
 		"resolvers_text": resText,
+		"resolver_set": sv.ResolverSet,
 	}
 }
 
@@ -192,6 +194,40 @@ func (a *App) ImportProfiles(text, engine string) Result {
 	if a.mgr == nil { return res(false, "not ready") }
 	ok, msg := core.ImportShareLinks(a.profilesDir, a.dataDir, text, engine)
 	return res(ok, msg)
+}
+
+func (a *App) GetResolverSets() []map[string]string {
+	dir := filepath.Join(a.dataDir, "resolver-sets")
+	entries, err := os.ReadDir(dir)
+	if err != nil { return []map[string]string{} }
+	out := []map[string]string{}
+	for _, entry := range entries {
+		if entry.IsDir() || filepath.Ext(entry.Name()) != ".txt" { continue }
+		name := strings.TrimSuffix(entry.Name(), ".txt")
+		b, _ := os.ReadFile(filepath.Join(dir, entry.Name()))
+		out = append(out, map[string]string{"name": name, "text": string(b)})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i]["name"] < out[j]["name"] })
+	return out
+}
+
+func (a *App) SaveResolverSet(name, text string) Result {
+	name = core.SafeName(name)
+	if name == "" { return res(false, "invalid resolver set name") }
+	dir := filepath.Join(a.dataDir, "resolver-sets")
+	if err := os.MkdirAll(dir, 0o755); err != nil { return res(false, err.Error()) }
+	if err := os.WriteFile(filepath.Join(dir, name+".txt"), []byte(strings.TrimSpace(text)+"\n"), 0o644); err != nil {
+		return res(false, err.Error())
+	}
+	return res(true, "resolver set saved")
+}
+
+func (a *App) DeleteResolverSet(name string) Result {
+	name = core.SafeName(name)
+	if name == "" { return res(false, "invalid resolver set name") }
+	path := filepath.Join(a.dataDir, "resolver-sets", name+".txt")
+	if err := os.Remove(path); err != nil { return res(false, err.Error()) }
+	return res(true, "resolver set deleted")
 }
 
 func (a *App) GetResolvers() string {
