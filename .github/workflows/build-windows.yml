@@ -5,6 +5,9 @@ name: Build Windows
 # attached to the GitHub release), on manual dispatch (artifacts only), or on
 # manual dispatch with release_tag set (files attached to that existing release).
 on:
+  pull_request:
+    branches:
+      - main
   push:
     tags:
       - "v*"
