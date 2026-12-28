@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"runtime"
 	"time"
 )
 
@@ -993,5 +994,11 @@ func contains(list []string, s string) bool {
 	return false
 }
 
-func platformTag() string { return "windows-amd64" } // Phase 0: Windows-first
-func exeExt() string      { return ".exe" }
+func platformTag() string { return runtime.GOOS + "-" + runtime.GOARCH }
+
+func exeExt() string {
+	if runtime.GOOS == "windows" {
+		return ".exe"
+	}
+	return ""
+}
