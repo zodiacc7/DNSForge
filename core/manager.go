@@ -54,8 +54,10 @@ type Manager struct {
 	lastTest  float64
 	instances map[string]*Instance
 	balancer  *Balancer
-	monStop   chan struct{}
-	monOnce   sync.Once
+	monStop     chan struct{}
+	monOnce     sync.Once
+	monStopOnce sync.Once
+	monWG       sync.WaitGroup
 }
 
 const (
@@ -296,10 +298,20 @@ func (m *Manager) launch(sv *Server, inst *Instance) bool {
 		return false
 	}
 	go func() {
-		_ = cmd.Wait()
+		waitErr := cmd.Wait()
 		if logFile != nil {
 			_ = logFile.Close()
 		}
+		m.mu.Lock()
+		if m.instances[inst.Name] == inst && inst.Status != "stopped" {
+			inst.Status = "dead"
+			if waitErr != nil {
+				inst.LastError = "engine exited: " + waitErr.Error()
+			} else {
+				inst.LastError = "engine exited unexpectedly"
+			}
+		}
+		m.mu.Unlock()
 	}()
 	return true
 }
@@ -423,6 +435,12 @@ func (m *Manager) StartTest(only []string) (bool, string) {
 		m.mu.Unlock()
 		return false, ErrBusy.Error()
 	}
+	for _, inst := range m.instances {
+		if inst.Mode == "run" && inst.Status != "stopped" {
+			m.mu.Unlock()
+			return false, "disconnect active tunnels before running Smart Test"
+		}
+	}
 	m.busy = true
 	m.mode, m.detail, m.progress = "testing", "smart test", ""
 	m.cancel = make(chan struct{})
@@ -449,6 +467,7 @@ func (m *Manager) runFunnel(only []string, cancel chan struct{}) {
 	// Phase 1 — cheap resolver prefilter (informational; never disqualifies)
 	m.setProgress("phase 1: resolver prefilter")
 	alive := map[string][]string{}
+	resolverTotals := map[string]int{}
 	for _, sv := range servers {
 		var lines []string
 		src := sv.ResolversFile
@@ -458,6 +477,7 @@ func (m *Manager) runFunnel(only []string, cancel chan struct{}) {
 		if src != "" {
 			lines = readNonEmptyLines(src)
 		}
+		resolverTotals[sv.Name] = len(lines)
 		okAlive := []string{}
 		for _, ln := range lines {
 			if isClosed(cancel) {
@@ -525,7 +545,7 @@ func (m *Manager) runFunnel(only []string, cancel chan struct{}) {
 			m.mu.Unlock()
 			if !ok {
 				resMu.Lock()
-				results[sv.Name] = map[string]any{"alive": false, "reason": lastErr, "resolvers_alive": len(alive[sv.Name])}
+				results[sv.Name] = map[string]any{"alive": false, "reason": lastErr, "resolvers_alive": len(alive[sv.Name]), "resolvers_total": resolverTotals[sv.Name]}
 				resMu.Unlock()
 				m.mu.Lock()
 				m.stopInstance(sv.Name)
@@ -561,7 +581,7 @@ func (m *Manager) runFunnel(only []string, cancel chan struct{}) {
 			data := map[string]any{
 				"alive":     len(lat) > 0 && !cancelledNow,
 				"latencies": lat, "median_ms": median, "loss_pct": loss,
-				"resolvers_alive": len(alive[sv.Name]), "resolvers_total": len(readNonEmptyLines(sv.ResolversFile)),
+				"resolvers_alive": len(alive[sv.Name]), "resolvers_total": resolverTotals[sv.Name],
 			}
 			if cancelledNow {
 				data["reason"] = "test cancelled"
@@ -644,9 +664,13 @@ func (m *Manager) runFunnel(only []string, cancel chan struct{}) {
 		return
 	}
 	m.stopTestInstances()
+	testedAt := float64(time.Now().Unix())
+	for _, result := range results {
+		result["tested_at"] = testedAt
+	}
 	m.mu.Lock()
 	m.results = results
-	m.lastTest = float64(time.Now().Unix())
+	m.lastTest = testedAt
 	m.mu.Unlock()
 	SaveResults(m.Data, results)
 	summary := fmt.Sprintf("done — %d/%d servers alive", len(ranked), len(servers))
@@ -704,11 +728,6 @@ func (m *Manager) Connect(mode string, count int) (bool, string) {
 	if len(all) == 0 {
 		return false, "no servers"
 	}
-	for _, sv := range all {
-		if m.resolveBinary(&sv) == "" {
-			return false, "engine binary missing for: " + sv.Name
-		}
-	}
 	m.stopRunLocked()
 	m.busy = true
 	m.mode, m.detail = "connecting", ""
@@ -723,6 +742,13 @@ func (m *Manager) runConnect(mode string, count int, all []Server, cancel chan s
 	s := LoadSettings(m.Data)
 	waitFor := time.Duration(toInt(s["test_instance_wait_s"], float64(75))) * time.Second
 	picks := m.rank(all, mode, count)
+	target := count
+	if mode == "best" {
+		target = 1
+	}
+	if target < 1 {
+		target = 1
+	}
 	attempted := []*Instance{}
 	nextPort := int(toInt(s["port_base"], float64(18100)))
 	taken := map[int]bool{}
@@ -758,6 +784,15 @@ func (m *Manager) runConnect(mode string, count int, all []Server, cancel chan s
 			inst.Status = "unhealthy"
 		}
 		m.mu.Unlock()
+		onlineNow := 0
+		for _, started := range attempted {
+			if started.Status == "online" {
+				onlineNow++
+			}
+		}
+		if onlineNow >= target {
+			break
+		}
 	}
 
 	m.mu.Lock()
@@ -789,7 +824,13 @@ func (m *Manager) runConnect(mode string, count int, all []Server, cancel chan s
 	m.balancer = bal
 	m.mode = mode
 	m.detail = fmt.Sprintf("%d instance(s) up — balancer on %s:%d", online, bind, bport)
-	m.monOnce.Do(func() { go m.monitor() })
+	m.monOnce.Do(func() {
+		m.monWG.Add(1)
+		go func() {
+			defer m.monWG.Done()
+			m.monitor()
+		}()
+	})
 }
 
 // rank orders servers by cached results (alive first, low loss, low latency).
@@ -799,7 +840,8 @@ func (m *Manager) rank(all []Server, mode string, count int) []Server {
 	m.mu.Unlock()
 	score := func(sv Server) (float64, float64, float64) {
 		r := res[sv.Name]
-		if r == nil || r["alive"] != true {
+		testedAt, _ := r["tested_at"].(float64)
+		if r == nil || r["alive"] != true || testedAt <= 0 || time.Since(time.Unix(int64(testedAt), 0)) > 15*time.Minute {
 			return 1, 1e9, 1e9
 		}
 		loss, _ := r["loss_pct"].(float64)
@@ -818,30 +860,6 @@ func (m *Manager) rank(all []Server, mode string, count int) []Server {
 		}
 		return a2 < b2
 	})
-	aliveOnly := []Server{}
-	for _, sv := range out {
-		if r := res[sv.Name]; r != nil && r["alive"] == true {
-			aliveOnly = append(aliveOnly, sv)
-		}
-	}
-	if mode == "best" {
-		if len(aliveOnly) > 0 {
-			return aliveOnly[:1]
-		}
-		if len(out) > 0 {
-			return out[:1]
-		}
-		return nil
-	}
-	if len(aliveOnly) > 0 {
-		if len(aliveOnly) > count {
-			aliveOnly = aliveOnly[:count]
-		}
-		return aliveOnly
-	}
-	if len(out) > count {
-		out = out[:count]
-	}
 	return out
 }
 
@@ -960,8 +978,9 @@ func (m *Manager) restartInstance(name string, old *Instance) {
 
 // Shutdown stops everything (called on app exit).
 func (m *Manager) Shutdown() {
-	m.monOnce.Do(func() { close(m.monStop) })
+	m.monStopOnce.Do(func() { close(m.monStop) })
 	m.StopAll()
+	m.monWG.Wait()
 }
 
 // ---------------------------------------------------------------- helpers
