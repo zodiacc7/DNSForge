@@ -89,11 +89,12 @@ jobs:
         run: |
           $v = "${{ steps.ver.outputs.version }}"
           $name = "DNSForge-$v-windows-amd64"
-          $stage = Join-Path "dist" $name
+          $stage = Join-Path "stage" $name
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
           Copy-Item build/bin/DNSForge.exe $stage
           Copy-Item -Recurse clients $stage/clients
           Copy-Item LICENSE, THIRD_PARTY_NOTICES.md, README.md $stage
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
           Compress-Archive -Path $stage -DestinationPath "dist/$name.zip" -Force
           Copy-Item build/bin/DNSForge.exe "dist/DNSForge-$v-windows-amd64.exe"
           Get-ChildItem -Recurse $stage/clients | Select-Object FullName, Length | Format-Table -AutoSize | Out-String | Write-Host
@@ -120,4 +121,5 @@ jobs:
           RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || github.event.inputs.release_tag }}
         run: |
           echo "Attaching to release $RELEASE_TAG"
-          gh release upload "$RELEASE_TAG" dist/* --clobber
+          # explicit files only: a directory in dist/ makes gh fail the whole upload
+          gh release upload "$RELEASE_TAG" dist/*.zip dist/*.exe dist/SHA256SUMS-windows-amd64.txt --clobber
