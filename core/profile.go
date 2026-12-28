@@ -310,8 +310,11 @@ func UpdateServer(profilesDir, dataDir string, p map[string]any) (bool, string) 
 	if sv.Engine == "soar" {
 		candidate := ""
 		existing := sv.ResolversFile
-		if set := SafeName(toString2(p["resolver_set"], "")); set != "" {
-			existing = filepath.Join(dataDir, "resolver-sets", set+".txt")
+		if rawSet, ok := p["resolver_set"]; ok {
+			existing = ""
+			if set := SafeName(toString2(rawSet, "")); set != "" {
+				existing = filepath.Join(dataDir, "resolver-sets", set+".txt")
+			}
 		}
 		if raw, ok := p["resolvers_text"]; ok {
 			candidate = toString2(raw, "")
