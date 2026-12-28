@@ -112,7 +112,7 @@ func (m *Manager) State() State {
 		// the healthy set is derived from the instances, not from traffic
 		st.Balancer.Healthy = []string{}
 		for _, i := range insts {
-			if i.Mode == "run" && (i.Status == "online" || i.Status == "unhealthy") {
+			if i.Mode == "run" && i.Status == "online" {
 				st.Balancer.Healthy = append(st.Balancer.Healthy, i.Name)
 			}
 		}
@@ -529,8 +529,8 @@ func (m *Manager) runFunnel(only []string, cancel chan struct{}) {
 			nextPort++
 			m.instances[sv.Name] = inst
 			// reduced resolver list only when prefilter confidently found >=3
-			if a := alive[sv.Name]; len(a) > 0 && sv.ResolversFile != "" {
-				total := len(readNonEmptyLines(sv.ResolversFile))
+			if a := alive[sv.Name]; len(a) > 0 && resolverTotals[sv.Name] > 0 {
+				total := resolverTotals[sv.Name]
 				if len(a) < total && len(a) >= 3 {
 					ovf := filepath.Join(sv.Dir, "run", "resolvers_test.txt")
 					_ = os.WriteFile(ovf, []byte(strings.Join(a, "\n")+"\n"), 0o644)
