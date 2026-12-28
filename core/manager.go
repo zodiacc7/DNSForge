@@ -869,8 +869,13 @@ func (m *Manager) runConnect(mode string, count int, all []Server, cancel chan s
 	}
 	bind := toString2(s["balancer_bind"], "127.0.0.1")
 	bport := int(toInt(s["balancer_port"], float64(1080)))
-	bal := NewBalancer(bind, bport, m,
-		toString2(s["socks_user"], ""), toString2(s["socks_pass"], ""))
+	user, pass := toString2(s["socks_user"], ""), toString2(s["socks_pass"], "")
+	if bind != "127.0.0.1" && bind != "::1" && bind != "localhost" && (user == "" || pass == "") {
+		m.stopRunLocked()
+		m.detail = "LAN proxy sharing requires both SOCKS5 username and password"
+		return
+	}
+	bal := NewBalancer(bind, bport, m, user, pass)
 	if err := bal.Start(); err != nil {
 		m.stopRunLocked()
 		m.detail = fmt.Sprintf("balancer port %s:%d unavailable: %v", bind, bport, err)
