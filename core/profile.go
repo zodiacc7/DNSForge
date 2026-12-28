@@ -1,6 +1,7 @@
 package core
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -105,6 +106,17 @@ func GetServer(profilesDir, dataDir, name string) *Server {
 	return nil
 }
 
+func validateEngineKey(engine, key string) error {
+	if engine != "soar" {
+		return nil
+	}
+	decoded, err := base64.StdEncoding.DecodeString(strings.TrimSpace(key))
+	if err != nil || len(decoded) != 32 {
+		return fmt.Errorf("Soar requires a base64-encoded Ed25519 public key (32 bytes)")
+	}
+	return nil
+}
+
 func splitDomains(s string) []string {
 	fields := strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == ' ' || r == '\n' || r == '\t' })
 	out := []string{}
@@ -141,6 +153,9 @@ func CreateServer(profilesDir, dataDir string, p map[string]any) (bool, string) 
 	method := int(toInt(p["method"], float64(1)))
 	if method != 0 && key == "" {
 		return false, ErrKeyRequired.Error()
+	}
+	if err := validateEngineKey(engine, key); err != nil {
+		return false, err.Error()
 	}
 	overrides := map[string]any{}
 	if raw := toString2(p["overrides"], ""); raw != "" {
@@ -196,11 +211,18 @@ func UpdateServer(profilesDir, dataDir string, p map[string]any) (bool, string) 
 		return false, ErrNotFound.Error()
 	}
 	b, _ := os.ReadFile(cfgPath)
+	sv := GetServer(profilesDir, dataDir, name)
+	if sv == nil {
+		return false, ErrNotFound.Error()
+	}
 	patch := map[string]any{}
 	if d := toString2(p["domains"], ""); d != "" {
 		patch["DOMAINS"] = splitDomains(d)
 	}
 	if k := strings.TrimSpace(toString2(p["key"], "")); k != "" {
+		if err := validateEngineKey(sv.Engine, k); err != nil {
+			return false, err.Error()
+		}
 		patch["ENCRYPTION_KEY"] = k
 	}
 	if m, ok := p["method"]; ok && m != nil {
