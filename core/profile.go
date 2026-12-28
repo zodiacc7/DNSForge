@@ -169,6 +169,25 @@ func validateEngineKey(engine, key string) error {
 	return nil
 }
 
+func domainKey(s string) string {
+	return strings.ToLower(strings.TrimSuffix(strings.TrimSpace(s), "."))
+}
+
+func duplicateDomains(profilesDir, dataDir, current string, domains []string) string {
+	seen := map[string]bool{}
+	for _, sv := range ListServers(profilesDir, dataDir) {
+		if sv.Name == current { continue }
+		for _, d := range sv.Domains { seen[domainKey(d)] = true }
+	}
+	local := map[string]bool{}
+	for _, d := range domains {
+		k := domainKey(d)
+		if k == "" || seen[k] || local[k] { return d }
+		local[k] = true
+	}
+	return ""
+}
+
 func splitDomains(s string) []string {
 	fields := strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == ' ' || r == '\n' || r == '\t' })
 	out := []string{}
@@ -200,6 +219,9 @@ func CreateServer(profilesDir, dataDir string, p map[string]any) (bool, string) 
 	domains := splitDomains(toString2(p["domains"], ""))
 	if len(domains) == 0 {
 		return false, ErrNoDomains.Error()
+	}
+	if dup := duplicateDomains(profilesDir, dataDir, "", domains); dup != "" {
+		return false, fmt.Sprintf("domain already exists: %s", dup)
 	}
 	key := strings.TrimSpace(toString2(p["key"], ""))
 	method := int(toInt(p["method"], float64(1)))
@@ -286,7 +308,11 @@ func UpdateServer(profilesDir, dataDir string, p map[string]any) (bool, string) 
 	}
 	patch := map[string]any{}
 	if d := toString2(p["domains"], ""); d != "" {
-		patch["DOMAINS"] = splitDomains(d)
+		domains := splitDomains(d)
+		if dup := duplicateDomains(profilesDir, dataDir, name, domains); dup != "" {
+			return false, fmt.Sprintf("domain already exists: %s", dup)
+		}
+		patch["DOMAINS"] = domains
 	}
 	if k := strings.TrimSpace(toString2(p["key"], "")); k != "" {
 		if err := validateEngineKey(sv.Engine, k); err != nil {
