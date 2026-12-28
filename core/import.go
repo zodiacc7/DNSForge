@@ -9,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"sort"
 	"strconv"
 	"strings"
 )
@@ -171,14 +170,6 @@ func ImportShareLinks(profilesDir, dataDir, input, selectedEngine string) (bool,
 	if len(lines) == 0 { return false, "no config links" }
 	created, skipped := 0, 0
 	seen := existingDomainSet(profilesDir, dataDir)
-	resolverSet := map[string]bool{}
-	resolverPath := filepath.Join(filepath.Dir(profilesDir), "resolvers.txt")
-	if b, err := os.ReadFile(resolverPath); err == nil {
-		for _, line := range strings.Split(string(b), "\n") {
-			line = strings.TrimSpace(line)
-			if line != "" { resolverSet[line] = true }
-		}
-	}
 	for i, line := range lines {
 		line = strings.TrimSpace(line)
 		if line == "" || strings.HasPrefix(line, "#") { continue }
@@ -205,10 +196,18 @@ func ImportShareLinks(profilesDir, dataDir, input, selectedEngine string) (bool,
 		name := SafeName(firstValue(profile["name"]))
 		if name == "" { name = SafeName(fmt.Sprintf("%s-%d", strings.ReplaceAll(domain, ".", "-"), i+1)) }
 		if name == "" { name = fmt.Sprintf("imported-%d", i+1) }
-		resolvers, _ := profile["resolvers"].([]any)
-		for _, r := range resolvers {
-			v := strings.TrimSpace(firstValue(r))
-			if v != "" && v != "auto" { resolverSet[v] = true }
+		resolverLines := []string{}
+		switch resolvers := profile["resolvers"].(type) {
+		case []any:
+			for _, r := range resolvers {
+				v := strings.TrimSpace(firstValue(r))
+				if v != "" && v != "auto" { resolverLines = append(resolverLines, v) }
+			}
+		case []string:
+			for _, r := range resolvers {
+				v := strings.TrimSpace(r)
+				if v != "" && v != "auto" { resolverLines = append(resolverLines, v) }
+			}
 		}
 		if domain == "" || key == "" { skipped++; continue }
 		domains := parseDomainGroup(domain)
@@ -225,16 +224,9 @@ func ImportShareLinks(profilesDir, dataDir, input, selectedEngine string) (bool,
 		for n := 2; fileExists(filepath.Join(profilesDir, name)); n++ { name = fmt.Sprintf("%s-%d", baseName, n) }
 		ok, _ := CreateServer(profilesDir, dataDir, map[string]any{
 			"name": name, "engine": engine, "domains": strings.Join(unique, ","),
-			"key": key, "method": method, "overrides": "{}",
+			"key": key, "method": method, "resolvers_text": strings.Join(resolverLines, "\n"), "overrides": "{}",
 		})
 		if ok { created++ } else { skipped++ }
-	}
-	if len(resolverSet) > 0 {
-		_ = os.MkdirAll(filepath.Dir(resolverPath), 0755)
-		all := make([]string, 0, len(resolverSet))
-		for r := range resolverSet { all = append(all, r) }
-		sort.Strings(all)
-		_ = os.WriteFile(resolverPath, []byte(strings.Join(all, "\n")+"\n"), 0644)
 	}
 	if created == 0 { return false, fmt.Sprintf("no configs imported (%d skipped)", skipped) }
 	return true, fmt.Sprintf("%d imported, %d skipped", created, skipped)
