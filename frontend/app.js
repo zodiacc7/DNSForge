@@ -10,7 +10,8 @@ const I18N = {
     test:"تست هوشمند", best:"اتصال بهترین سرور", multi:"اتصال چندسروره", stop:"قطع همه",
     multiNote:"اتصال‌های جدید بین تونل‌ها توزیع می‌شوند؛ پهنای‌باند یک اتصال واحد با هم جمع نمی‌شود.",
     soarKeyHint:"Base64 Ed25519 public key (32 bytes)",
-    soarResolverHint:"At least one resolver address (one per line); CIDR ranges are not supported",
+    soarResolverHint:"Resolvers are shared globally; leave empty to use automatic discovery.",
+    resolvers:"Resolverهای مشترک", saveResolvers:"ذخیره Resolverها", resolverNote:"این فهرست برای همه کانفیگ‌ها استفاده می‌شود.",
     status:"وضعیت", mode:"حالت", balancer:"پروکسی واحد (بالانسر)", instances:"نمونه‌های فعال",
     lasttest:"آخرین تست", servers:"سرورها و نتایج", noresults:"هنوز تستی اجرا نشده — «تست هوشمند» را اجرا کن.",
     colServer:"سرور", colEngine:"موتور", colDomains:"دامنه‌ها", colState:"وضعیت",
@@ -31,7 +32,8 @@ const I18N = {
     test:"Smart test", best:"Connect best", multi:"Multi-server", stop:"Stop all",
     multiNote:"New TCP connections are distributed across tunnels; one transfer is not bandwidth-aggregated.",
     soarKeyHint:"Base64 Ed25519 public key (32 bytes)",
-    soarResolverHint:"At least one resolver address (one per line); CIDR ranges are not supported",
+    soarResolverHint:"Resolvers are shared globally; leave empty to use automatic discovery.",
+    resolvers:"Resolvers (shared)", saveResolvers:"Save resolvers", resolverNote:"Used by all profiles; empty allows automatic discovery.",
     status:"Status", mode:"Mode", balancer:"Balancer (single port)", instances:"Running instances",
     lasttest:"Last test", servers:"Servers & results", noresults:"No test yet — run the Smart test.",
     colServer:"Server", colEngine:"Engine", colDomains:"Domains", colState:"State",
@@ -67,6 +69,8 @@ const bridge = App ? {
   saveTemplate: (e,t) => App.SaveTemplate(e,t),
   saveSettings: s => App.SaveSettings(s),
   getLog: n => App.GetLog(n),
+  getResolvers: () => App.GetResolvers(),
+  saveResolvers: s => App.SaveResolvers(s),
 } : null;
 
 function mockState(){
@@ -113,6 +117,8 @@ const api = bridge ? bridge : {
   async saveEngine(){ return {ok:true}; },
   async saveSettings(){ return {ok:true}; },
   async getLog(){ return "(preview) no log"; },
+  async getResolvers(){ return ""; },
+  async saveResolvers(){ return {ok:true,msg:"(preview)"}; },
 };
 
 // ---------------- helpers ----------------
@@ -230,7 +236,7 @@ function syncEngineForm(){
   $("sv-method").disabled = isSoar;
   $("sv-method").title = isSoar ? "Not used by Soar" : "";
   $("sv-key").placeholder = isSoar ? t("soarKeyHint") : "";
-  $("sv-resolvers").placeholder = isSoar ? t("soarResolverHint") : "";
+
 }
 
 function renderEngines(enames){
@@ -258,7 +264,7 @@ function renderEngines(enames){
 }
 
 async function refresh(){
-  try{ S = await api.getState(); render(); } catch(e){ console.warn(e); }
+  try{ S = await api.getState(); render(); if (!$("global-resolvers").dataset.loaded) { $("global-resolvers").value=await api.getResolvers(); $("global-resolvers").dataset.loaded="1"; } } catch(e){ console.warn(e); }
 }
 
 // ---------------- events ----------------
@@ -276,7 +282,6 @@ $("btn-sv-save").onclick = async ()=>{
   const body = { name: editing || $("sv-name").value.trim(),
     engine: $("sv-engine").value, method: parseInt($("sv-method").value),
     domains: $("sv-domains").value, key: $("sv-key").value,
-    resolvers_text: $("sv-resolvers").value,
     overrides: $("sv-overrides").value || "{}" };
   const r = editing ? await api.updateServer(body) : await api.createServer(body);
   toast(r.msg || r.error || "");
@@ -284,7 +289,7 @@ $("btn-sv-save").onclick = async ()=>{
 };
 $("btn-sv-cancel").onclick = ()=> resetForm();
 function resetForm(){
-  ["sv-name","sv-domains","sv-key","sv-resolvers"].forEach(id=>$(id).value="");
+  ["sv-name","sv-domains","sv-key"].forEach(id=>$(id).value="");
   $("sv-name").disabled=false; $("sv-engine").disabled=false;
   $("sv-method").value="1"; syncEngineForm(); $("sv-overrides").value="{}";
   $("sv-editing").textContent=""; editing=null;
@@ -300,11 +305,11 @@ async function loadEdit(name){
   $("sv-method").value=String(d.method??"1");
   $("sv-domains").value=(d.domains||[]).join(", ");
   $("sv-key").value=d.key||"";
-  $("sv-resolvers").value=d.resolvers_text||"";
   $("sv-overrides").value=JSON.stringify(d.overrides||{});
   $("sv-editing").textContent=name;
   $("btn-sv-cancel").style.display="inline-block";
 }
+$("btn-resolvers-save").onclick = async ()=>{ const r=await api.saveResolvers($("global-resolvers").value); toast(r.msg||""); };
 $("btn-log").onclick = async ()=>{
   $("log-out").textContent = await api.getLog($("log-server").value) || t("noLog"); };
 

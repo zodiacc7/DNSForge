@@ -66,7 +66,6 @@
       <span class="mut small" data-i="key"></span>
       <input id="sv-key" style="width:260px" dir="ltr">
     </div>
-    <textarea id="sv-resolvers" dir="ltr" rows="3" placeholder="1.1.1.1&#10;8.8.8.8:53"></textarea>
     <div class="row" style="margin-top:8px">
       <span class="mut small" data-i="overrides"></span>
       <input id="sv-overrides" style="width:280px" value="{}" dir="ltr">
@@ -78,9 +77,15 @@
     </div>
   </div>
 
-  <div class="card">
-    <h2 data-i="engines"></h2>
+  <details class="card">
+    <summary data-i="engines"></summary>
     <div id="engines-rows"></div>
+  </details>
+
+  <div class="card">
+    <h2 data-i="resolvers"></h2>
+    <textarea id="global-resolvers" dir="ltr" rows="5" placeholder="1.1.1.1&#10;8.8.8.8:53"></textarea>
+    <div class="row" style="margin-top:8px"><button class="green" id="btn-resolvers-save" data-i="saveResolvers"></button><span class="mut small" data-i="resolverNote"></span></div>
   </div>
 
   <div class="card">

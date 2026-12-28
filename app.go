@@ -171,6 +171,20 @@ func (a *App) SaveSettings(updates map[string]any) map[string]any {
 }
 
 // GetLog tails the launcher log of one server.
+func (a *App) GetResolvers() string {
+	if a.profilesDir == "" { return "" }
+	b, _ := os.ReadFile(filepath.Join(filepath.Dir(a.profilesDir), "resolvers.txt"))
+	return string(b)
+}
+
+func (a *App) SaveResolvers(text string) Result {
+	if a.profilesDir == "" { return res(false, "not ready") }
+	path := filepath.Join(filepath.Dir(a.profilesDir), "resolvers.txt")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil { return res(false, err.Error()) }
+	if err := os.WriteFile(path, []byte(text), 0o644); err != nil { return res(false, err.Error()) }
+	return res(true, "resolvers saved")
+}
+
 func (a *App) GetLog(name string) string {
 	sv := core.GetServer(a.profilesDir, a.dataDir, name)
 	if sv == nil {

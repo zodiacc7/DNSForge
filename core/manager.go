@@ -275,6 +275,7 @@ func (m *Manager) launch(sv *Server, inst *Instance) bool {
 		logFile = nil
 	}
 	cmd := exec.Command(bin, args...)
+	configureChildProcess(cmd)
 	cmd.Dir = runDir
 	if logFile != nil {
 		cmd.Stdout, cmd.Stderr = logFile, logFile
