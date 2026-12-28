@@ -64,3 +64,12 @@ Consequences:
 - Run an engine-specific smoke test through the local SOCKS5 listener.
 - Test startup failure, early process exit, resolver failure, and recovery.
 - Test the common balancer independently from each engine adapter.
+
+## Resolver prefilter semantics
+
+The generic Phase 1 resolver check currently probes UDP/53. That is only a
+quick diagnostic signal; it is not proof that a resolver can or cannot carry
+a particular engine's tunnel transport. DNSForge therefore reports these
+counts but does not remove entries from the configured resolver list based
+on this generic check. The engine's own startup and the Phase 2 SOCKS probe
+remain the meaningful end-to-end checks.
