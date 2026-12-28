@@ -4,6 +4,29 @@ All notable changes to DNSForge are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- The engines are embedded in `DNSForge.exe`. Their sources are vendored in
+  `engines/src/` at the commits in `engines/lock.json` (MasterDNS `f6432df`, StormDNS
+  `a9a8e92`, CottenDNS `ac8e86e`) and built by `scripts/build-engines.sh` into
+  `engines/bundle/bin/`, which `main.go` embeds. At launch the needed engine is
+  extracted to the user cache (`%LOCALAPPDATA%\DNSForge\engines\<hash>\`). Nothing has
+  to sit next to the exe any more.
+- The ZIP now contains `DNSForge.exe`, `licenses/`, `LICENSE`, `THIRD_PARTY_NOTICES.md`
+  and `README.md`. The `clients/` folder is gone.
+- Engine lookup order: profile binary, Engines setting, `DNSFORGE_ENGINES_DIR` or
+  `EnginesDir`, embedded engine, then `clients/` (development builds only).
+  The app no longer sets `EnginesDir` to `clients/` next to the exe.
+- `scripts/vendor-engines.sh` refreshes `engines/src` from `lock.json`. The build fails
+  when a vendored tree does not match its pin.
+
+### Fixed
+
+- `.gitignore` anchored `data/` and `profiles/` to the repo root. The unanchored `data/`
+  hid CottenDNS's embedded resolver data from git.
+
 ## [0.2.0] - 2026-12-27
 
 ### Added

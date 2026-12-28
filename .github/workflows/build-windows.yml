@@ -1,7 +1,7 @@
 name: Build Windows
 
-# Builds DNSForge.exe and the pinned engine clients on a Windows runner, then
-# packages a ZIP (exe + clients/ + licenses). Runs on version tags (files are
+# Builds the engines from the vendored sources (engines/src) and embeds them into
+# DNSForge.exe on a Windows runner, then packages a ZIP (exe + licenses). Runs on version tags (files are
 # attached to the GitHub release), on manual dispatch (artifacts only), or on
 # manual dispatch with release_tag set (files attached to that existing release).
 on:
@@ -36,8 +36,11 @@ jobs:
           go-version-file: go.mod
       - name: "core: vet + test"
         run: |
-          go vet ./core/
+          go vet ./core/ ./engines/bundle/
           go test -count=1 ./core/
+      - name: "engines: build vendored sources (linux)"
+        shell: bash
+        run: scripts/build-engines.sh linux amd64
       - name: "soar-client wrapper: vet + test"
         working-directory: engines/soar-client
         run: |
@@ -45,7 +48,7 @@ jobs:
           go test -count=1 ./...
 
   build:
-    name: Build DNSForge + engines (windows/amd64)
+    name: Build DNSForge with embedded engines (windows/amd64)
     needs: test
     runs-on: windows-latest
     steps:
@@ -67,7 +70,7 @@ jobs:
           echo "version=$V" >> "$GITHUB_OUTPUT"
           echo "Building version $V"
 
-      - name: Build engine clients (pinned commits from engines/lock.json)
+      - name: Build engines from the vendored sources (pins in engines/lock.json)
         shell: bash
         run: scripts/build-engines.sh windows amd64
 
@@ -84,7 +87,16 @@ jobs:
             -ldflags "-w -s -X dnsforge/core.Version=${{ steps.ver.outputs.version }}"
           test -f build/bin/DNSForge.exe
 
-      - name: Package ZIP (exe + clients + licenses)
+      - name: Check the engines are embedded in the exe
+        shell: bash
+        run: |
+          for f in masterdns stormdns cottendns soar; do
+            grep -aq "$f-client-windows-amd64.exe" build/bin/DNSForge.exe \
+              || { echo "missing embedded engine: $f"; exit 1; }
+          done
+          ls -l build/bin/DNSForge.exe
+
+      - name: Package ZIP (exe + licenses)
         shell: pwsh
         run: |
           $v = "${{ steps.ver.outputs.version }}"
@@ -92,12 +104,12 @@ jobs:
           $stage = Join-Path "stage" $name
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
           Copy-Item build/bin/DNSForge.exe $stage
-          Copy-Item -Recurse clients $stage/clients
+          Copy-Item -Recurse engines/bundle/bin/licenses $stage/licenses
           Copy-Item LICENSE, THIRD_PARTY_NOTICES.md, README.md $stage
           New-Item -ItemType Directory -Force -Path dist | Out-Null
           Compress-Archive -Path $stage -DestinationPath "dist/$name.zip" -Force
           Copy-Item build/bin/DNSForge.exe "dist/DNSForge-$v-windows-amd64.exe"
-          Get-ChildItem -Recurse $stage/clients | Select-Object FullName, Length | Format-Table -AutoSize | Out-String | Write-Host
+          Get-ChildItem -Recurse $stage | Select-Object FullName, Length | Format-Table -AutoSize | Out-String | Write-Host
 
       - name: Checksums
         shell: bash

@@ -8,14 +8,17 @@ build/bin/
 build/darwin/
 build/windows/
 
-# Engine binaries (built from pinned sources, see engines/README.md)
+# Engine binaries (built from the vendored sources, see engines/README.md).
+# The binaries are embedded into DNSForge.exe; clients/ is only a dev fallback.
 clients/
-.engines-src/
 /engines/soar-client/soar-client*
+/engines/bundle/bin/*
+!/engines/bundle/bin/.gitkeep
 
-# App data / profiles (never commit user data)
-data/
-profiles/
+# App data / profiles (never commit user data). Anchored to the repo root:
+# the vendored engines contain data/ directories that go:embed needs.
+/data/
+/profiles/
 *.log
 
 # OS / editor

@@ -13,9 +13,9 @@ once**: a bandwidth-saving 3-phase test funnel picks the best server/resolver
 pair, and a **single-port balancer** spreads your traffic across live tunnels
 with automatic failover.
 
-> Engines are built from their upstream sources at pinned commits
-> (`engines/lock.json`) and shipped with the app; all are MIT / Apache-2.0.
-> This project contains no third-party UI code.
+> Engines are vendored from their upstream sources at pinned commits
+> (`engines/lock.json`), built, and embedded into `DNSForge.exe`; all are
+> MIT / Apache-2.0. This project contains no third-party UI code.
 
 ## Status
 
@@ -26,7 +26,7 @@ with automatic failover.
 | `core/` (pure Go) | ✅ compiles, 11 unit tests green — TOML engine, engine registry, profile CRUD (templates + domain/key/method injection, CottenMax override), funnel test, SOCKS5 balancer with per-connection failover, auto-restart monitor, settings/results persistence |
 | Wails shell (`main.go`, `app.go`) | ✅ compiles (`go build ./...`) |
 | Frontend (static, no build step) | ✅ bilingual fa/en, RTL/LTR, live dashboard, add/edit/delete servers, engine binaries, logs |
-| Engines | ✅ 4 engines pinned (`engines/lock.json`), built by CI and shipped next to the exe in the ZIP (Soar via `engines/soar-client`). Embedding into the exe: 🔜 Phase 2 |
+| Engines | ✅ 4 engines vendored at pinned commits (`engines/src`, `engines/lock.json`), embedded into `DNSForge.exe` and extracted on demand (Soar via `engines/soar-client`) |
 
 ## Build (Windows, first target)
 
@@ -40,22 +40,24 @@ wails dev
 wails build -tags desktop,production
 ```
 
-The produced `build/bin/DNSForge.exe` is a single file; engine binaries
-belong next to it in `clients/` (until Phase 2 embeds them).
+The produced `build/bin/DNSForge.exe` is a single file. The engines are built
+first with `scripts/build-engines.sh` and embedded into it; nothing has to sit
+next to the exe.
 
 Linux/macOS builds follow the Wails docs (GTK/WebKitGTK dev packages on Linux).
 
-**CI build:** `.github/workflows/build-windows.yml` builds `DNSForge.exe` on a
-Windows runner. It runs on every `v*` tag (the exe and `SHA256SUMS` are attached
+**CI build:** `.github/workflows/build-windows.yml` builds the engines and
+`DNSForge.exe` (with the engines embedded) on a Windows runner. It runs on every `v*` tag (the exe and `SHA256SUMS` are attached
 to the release) and can be started manually from the Actions tab.
 
 ## Engine binaries
 
 ```
-scripts/build-engines.sh          # builds the pinned engines into clients/
+scripts/build-engines.sh          # builds the vendored engines into engines/bundle/bin/
 ```
 
-Each engine is built from the commit pinned in `engines/lock.json`. See
+Each engine is built from the vendored copy of its commit pinned in
+`engines/lock.json`, and `main.go` embeds the result. See
 [engines/README.md](engines/README.md) for pins, the Soar wrapper and the
 runtime lookup order.
 

@@ -5,6 +5,9 @@ import (
 	"io/fs"
 	"log"
 
+	"dnsforge/core"
+	"dnsforge/engines/bundle"
+
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
@@ -19,6 +22,8 @@ var assetsFS embed.FS
 var assets, _ = fs.Sub(assetsFS, "frontend")
 
 func main() {
+	// The engine clients are compiled into this exe; core extracts them on demand.
+	core.SetEmbeddedEngines(bundle.FS())
 	app := NewApp()
 	err := wails.Run(&options.App{
 		Title:     "DNSForge",

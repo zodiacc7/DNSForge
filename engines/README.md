@@ -1,55 +1,73 @@
 # Engines
 
-DNSForge drives four tunnel clients. Each one is built from a **pinned upstream
-commit** listed in [`lock.json`](lock.json), and the binaries ship next to
-`DNSForge.exe` in the release ZIP. Upstream licenses are copied alongside them
-(see [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)).
+DNSForge drives four tunnel clients. Their source is vendored in this repository
+(`engines/src/`), built by `scripts/build-engines.sh`, and **embedded into
+`DNSForge.exe`**. Nothing has to sit next to the app: when a tunnel starts, the
+engine it needs is extracted to the user cache and run from there.
 
-| Engine | Upstream | Pinned commit | Client | License |
-|---|---|---|---|---|
-| MasterDNS | masterking32/MasterDnsVPN | `f6432df` | `cmd/client` (`-config -log -resolvers`) | MIT |
-| StormDNS | nullroute1970/StormDNS | `a9a8e92` | `cmd/client` (`-config -resolvers`) | MIT |
-| CottenDNS / CottenMax | TaJirax/cottenDNS | `ac8e86e` | `cmd/client` (`-config -resolvers`) | MIT |
-| Soar | getlantern/soar **v0.2.6** | `2a113bf` | `engines/soar-client` (DNSForge wrapper) | Apache-2.0 |
+Each vendored tree is an exact copy of a **pinned upstream commit** listed in
+[`lock.json`](lock.json). The licenses travel with the code and are also embedded.
+
+| Engine | Upstream | Pinned commit | Source | Client | License |
+|---|---|---|---|---|---|
+| MasterDNS | masterking32/MasterDnsVPN | `f6432df` | `engines/src/masterdns` | `cmd/client` (`-config -log -resolvers`) | MIT |
+| StormDNS | nullroute1970/StormDNS | `a9a8e92` | `engines/src/stormdns` | `cmd/client` (`-config -resolvers`) | MIT |
+| CottenDNS / CottenMax | TaJirax/cottenDNS | `ac8e86e` | `engines/src/cottendns` | `cmd/client` (`-config -resolvers`) | MIT |
+| Soar | getlantern/soar **v0.2.6** | `2a113bf` | `engines/soar-client` (DNSForge wrapper) | DNSForge wrapper over the Soar library | Apache-2.0 |
 
 ## Layout
 
 ```
-clients/                                  ← build output (gitignored)
-  masterdns-client-windows-amd64.exe
-  stormdns-client-windows-amd64.exe
-  cottendns-client-windows-amd64.exe
-  soar-client-windows-amd64.exe
-  SHA256SUMS-windows-amd64.txt
-  licenses/<engine>/LICENSE …
-.engines-src/                             ← upstream checkouts (gitignored)
+engines/
+  src/<engine>/            vendored upstream tree (no .git, no per-directory .gitignore)
+    .upstream-commit       the commit the tree was taken from
+  soar-client/             DNSForge wrapper (Go module), LICENSE from upstream
+  bundle/                  Go package that embeds bin/ into the app
+    bin/                   build output, gitignored (only .gitkeep is tracked)
+      <engine>-client-<os>-<arch>[.exe]
+      licenses/<engine>/...
+      SHA256SUMS-<os>-<arch>.txt
+  lock.json                the pins
 ```
 
-The release ZIP is `DNSForge-<version>-windows-amd64.zip`:
-`DNSForge.exe`, `clients/`, `LICENSE`, `THIRD_PARTY_NOTICES.md`, `README.md`.
+`core/embedded.go` extracts an embedded engine to
+`%LOCALAPPDATA%\DNSForge\engines\<hash>\` (the OS user cache elsewhere). The
+directory name is a hash of the file content, so a new build never reuses an old
+engine, and an existing copy is reused without being written again.
 
 ## Build
 
 ```
-scripts/build-engines.sh               # windows amd64 (default)
-scripts/build-engines.sh linux amd64
+scripts/build-engines.sh               # windows amd64 (default), writes engines/bundle/bin/
+scripts/build-engines.sh linux amd64   # for a local Linux run of the engines
 ```
 
-Needs `git`, `go` (matching each upstream's `go.mod`) and `node` (reads
-`lock.json`). The script fetches each commit at depth 1, refuses unpinned
-entries, builds with `-trimpath`, and writes `SHA256SUMS`.
+Needs `go` (each engine's `go.mod` decides the toolchain) and `node` (reads
+`lock.json`). The script refuses an engine whose `.upstream-commit` differs from
+its pin. It builds with `-trimpath -ldflags "-s -w"` and writes `SHA256SUMS`.
 
-CI runs the same script on `windows-latest` before packaging.
+Then build the app. `main.go` embeds `engines/bundle/bin`, so the exe carries the
+engines. Without the build step the app still compiles, and the engines are looked
+up in `clients/` (development only).
+
+CI runs the same script on `windows-latest` before `wails build`, and the Linux
+job builds the engines from source as well.
 
 ## Updating a pin
 
 1. Pick the upstream commit, then set `commit` in `lock.json`.
-2. Check the CLI flags in `cmd/client` (`flag.*` definitions). If the flags changed,
+2. Refresh the vendored tree: `scripts/vendor-engines.sh <engine>` (it reads the pin).
+   It copies `git archive` of that commit and writes `.upstream-commit`.
+3. Check the CLI flags in `cmd/client` (`flag.*` definitions). If they changed,
    update `enginePresets` in `core/engine.go` and `core/engine_presets_test.go`.
-3. Check the TOML keys used by the config patch (`DOMAINS`, `ENCRYPTION_KEY`,
+4. Check the TOML keys used by the config patch (`DOMAINS`, `ENCRYPTION_KEY`,
    `DATA_ENCRYPTION_METHOD`, `LISTEN_IP`, `LISTEN_PORT`) still exist in the
    upstream `client_config.toml.simple`.
-4. Run `scripts/build-engines.sh` and `go test ./core/` before merging.
+5. Run `scripts/build-engines.sh` and `go test ./core/`, then review the diff of
+   `engines/src` before merging.
+
+Local edits to `engines/src` are not allowed. A change to an engine goes upstream
+first, then the pin moves.
 
 ## Soar wrapper (`engines/soar-client`)
 
@@ -71,7 +89,6 @@ recovers after the server restarts.
 
 1. binary set per profile (`server.json`)
 2. binary set per engine (Engines section, saved in `engines.json`)
-3. `DNSFORGE_ENGINES_DIR` env
-4. `clients/` next to the executable (the release ZIP layout)
-
-Embedding the binaries into `DNSForge.exe` with `go:embed` is still planned (Phase 2).
+3. explicit override directories: `DNSFORGE_ENGINES_DIR` and the Manager's `EnginesDir`
+4. the engine embedded in `DNSForge.exe`, extracted to the user cache
+5. `clients/` next to the executable or in the working directory (development builds only)

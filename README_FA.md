@@ -24,7 +24,7 @@ Go + Wails v2 · اول ویندوز · فارسی + English<br>
 | `core/` (Go خالص) | ✅ کامپایل + ۱۱ تست سبز — موتور TOML، رجیستری موتورها، CRUD پروفایل (قالب + تزریق دامنه/کلید/متد، override ی CottenMax)، تست قیفی، بالانسر SOCKS5 با failover هر اتصال، مانیتور auto-restart، ذخیره تنظیمات/نتایج |
 | شل Wails | ✅ کامپایل (`go build ./...`) |
 | فرانت (استاتیک، بدون build) | ✅ دوزبانه fa/en، RTL/LTR، داشبورد زنده، افزودن/ویرایش/حذف سرور، باینری موتورها، لاگ‌ها |
-| موتورها | ✅ ۴ موتور پین‌شده (`engines/lock.json`)، توسط CI ساخته و کنار exe در ZIP قرار می‌گیرند (Soar با `engines/soar-client`). embed در exe: 🔜 فاز ۲ |
+| موتورها | ✅ ۴ موتور با سورس وندور‌شده در commit پین‌شده (`engines/src`، `engines/lock.json`)، داخل `DNSForge.exe` embed و هنگام اجرا استخراج می‌شوند (Soar با `engines/soar-client`) |
 
 ## بیلد (ویندوز، هدف اول)
 
@@ -36,25 +36,25 @@ wails dev
 wails build -tags desktop,production
 ```
 
-خروجی `build/bin/DNSForge.exe` تک‌فایل است؛ باینری موتورها تا فاز ۲ کنارش در
-پوشه‌ی `clients/` قرار می‌گیرند.
+خروجی `build/bin/DNSForge.exe` تک‌فایل است. موتورها قبل از بیلد با
+`scripts/build-engines.sh` ساخته و داخل همین فایل embed می‌شوند؛ هیچ فایلی کنار exe لازم نیست.
 
 ## باینری موتورها
 
 ```
-scripts/build-engines.sh
+scripts/build-engines.sh   # خروجی: engines/bundle/bin/
 ```
 
-هر موتور از کامیت پین‌شده در `engines/lock.json` ساخته می‌شود. جزئیات در [engines/README.md](engines/README.md).
+هر موتور از نسخه وندور‌شده‌ی کامیت پین‌شده در `engines/lock.json` ساخته و داخل برنامه embed می‌شود. جزئیات در [engines/README.md](engines/README.md).
 
 ## نقشه راه
 
 - **فاز ۱** — پولیش قیف و بالانسر (نمودار تاخیر، روتینگ وزن‌دار)
-- **فاز ۲** — embed باینری موتورها از سورس پین‌شده؛ کلیدهای UI برای StormDNS/CottenMax
+- **فاز ۲** — کلیدهای UI برای StormDNS/CottenMax
 - **فاز ۳** — سابسکریپشن، بکاپ/ری‌استور، امضای ویندوز، CI ماتریس ریلیز
 - **فاز ۴** — TUN mode ویندوز (با elevation)
 
 ## لایسنس
 
-[MIT](LICENSE) — لایسنس موتورهای شخص ثالث کنار باینری‌ها منتشر می‌شود؛
+[MIT](LICENSE) — لایسنس موتورهای شخص ثالث همراه برنامه و در ZIP منتشر می‌شود؛
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

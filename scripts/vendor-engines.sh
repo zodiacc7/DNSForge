@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+# Refresh the vendored engine sources in engines/src from the commits pinned in
+# engines/lock.json. Maintainers run this when a pin changes; normal builds do not
+# need network access for the engines.
+#
+#   scripts/vendor-engines.sh [engine ...]     default: masterdns stormdns cottendns soar
+#
+# The copy is `git archive` of the pinned commit, minus upstream CI/docs/docker
+# files and per-directory .gitignore files (those would hide sources from git).
+# Soar is not vendored: its wrapper is engines/soar-client and only its LICENSE
+# is taken from the upstream commit.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+TMP="$ROOT/.engines-src"
+cd "$ROOT"
+
+for tool in node git; do
+  command -v "$tool" >/dev/null || { echo "missing required tool: $tool" >&2; exit 1; }
+done
+
+lock() {
+  node -e 'const l = require(require("path").resolve(process.argv[1])); const v = (l[process.argv[2]] || {})[process.argv[3]]; process.stdout.write(v === undefined ? "" : String(v));' \
+    engines/lock.json "$1" "$2"
+}
+
+fetch_at_pin() {
+  local key="$1" repo commit dir
+  repo="$(lock "$key" repo)"
+  commit="$(lock "$key" commit)"
+  dir="$TMP/$key"
+  if [ ! -d "$dir/.git" ]; then
+    rm -rf "$dir"
+    git init -q "$dir"
+    git -C "$dir" remote add origin "$repo"
+  fi
+  git -C "$dir" fetch -q --depth 1 origin "$commit"
+  git -C "$dir" checkout -q --force FETCH_HEAD
+  echo "$dir"
+}
+
+vendor_engine() {
+  local key="$1" dir dst commit
+  commit="$(lock "$key" commit)"
+  dir="$(fetch_at_pin "$key")"
+  dst="$ROOT/engines/src/$key"
+  echo "==> vendor $key @ ${commit:0:9}"
+  rm -rf "$dst"
+  mkdir -p "$dst"
+  git -C "$dir" archive "$commit" \
+    | tar -x -C "$dst" --exclude=.github --exclude=.codegraph --exclude=docs --exclude=docker
+  find "$dst" -name .gitignore -delete
+  find "$dst" -name .gitattributes -delete
+  echo "$commit" > "$dst/.upstream-commit"
+}
+
+vendor_soar_license() {
+  local commit dir
+  commit="$(lock soar commit)"
+  dir="$(fetch_at_pin soar)"
+  echo "==> soar LICENSE @ ${commit:0:9}"
+  git -C "$dir" show "$commit:LICENSE" > "$ROOT/engines/soar-client/LICENSE"
+  echo "$commit" > "$ROOT/engines/soar-client/.upstream-commit"
+}
+
+if [ "$#" -eq 0 ]; then
+  set -- masterdns stormdns cottendns soar
+fi
+for key in "$@"; do
+  case "$key" in
+    soar) vendor_soar_license ;;
+    masterdns|stormdns|cottendns) vendor_engine "$key" ;;
+    *) echo "unknown engine: $key" >&2; exit 1 ;;
+  esac
+done
+echo "done"
