@@ -110,3 +110,15 @@ func TestValidateSoarPublicKey(t *testing.T) {
 		t.Fatalf("non-Soar key validation changed: %v", err)
 	}
 }
+
+func TestShutdownClosesMonitorAndWaits(t *testing.T) {
+	m := NewManager(t.TempDir(), t.TempDir())
+	m.startMonitor()
+	m.Shutdown()
+	select {
+	case <-m.monStop:
+	default:
+		t.Fatal("monitor stop signal was not closed")
+	}
+	m.startMonitor()
+}
