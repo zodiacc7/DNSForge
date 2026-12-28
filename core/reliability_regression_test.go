@@ -92,7 +92,7 @@ func TestRankIgnoresStaleResults(t *testing.T) {
 		"stale-fast": {"alive": true, "loss_pct": 0.0, "median_ms": 1.0, "tested_at": float64(time.Now().Add(-20 * time.Minute).Unix())},
 		"fresh-slow": {"alive": true, "loss_pct": 5.0, "median_ms": 500.0, "tested_at": float64(time.Now().Unix())},
 	}
-	got := m.rank([]Server{{Name: "stale-fast"}, {Name: "fresh-slow"}}, "best", 1)
+	got := m.rank([]Server{{Name: "stale-fast"}, {Name: "fresh-slow"}})
 	if len(got) != 2 || got[0].Name != "fresh-slow" {
 		t.Fatalf("rank order = %#v", got)
 	}
