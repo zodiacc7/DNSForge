@@ -2,106 +2,104 @@
 <html lang="fa" dir="rtl">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>DNSForge</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<div class="wrap">
-  <header>
-    <h1><span class="dot" id="hdot"></span> <span id="t-title">DNSForge</span>
-      <span class="ver" id="ver"></span></h1>
-    <div class="btns">
-      <button class="primary" id="btn-test">🧪 <span data-i="test"></span></button>
-      <button class="green" id="btn-best">⚡ <span data-i="best"></span></button>
-      <input id="multi-count" type="number" min="1" max="50" value="2" title="تعداد سرور" style="width:58px">
-      <button id="btn-multi">🔀 <span data-i="multi"></span></button>
-      <button class="red" id="btn-stop">⏹ <span data-i="stop"></span></button>
-      <button id="btn-lang">EN/فا</button>
-    </div>
-    <div class="mut small" data-i="multiNote"></div>
-  </header>
+<div class="app-shell">
+  <aside class="sidebar">
+    <a class="brand" href="#overview"><span class="brand-mark">D</span><span><b>DNSForge</b><small>Network Platform</small></span></a>
+    <div class="nav-caption" data-i="workspace">فضای کاری</div>
+    <nav>
+      <a class="nav-link active" href="#overview"><span class="nav-icon">⌂</span><span data-i="dashboard">داشبورد</span></a>
+      <a class="nav-link" href="#servers-panel"><span class="nav-icon">▤</span><span data-i="servers"></span></a>
+      <a class="nav-link" href="#import-panel"><span class="nav-icon">⇧</span><span data-i="importTitle"></span></a>
+      <a class="nav-link" href="#resolver-panel"><span class="nav-icon">◈</span><span data-i="resolvers"></span></a>
+      <a class="nav-link" href="#engines-panel"><span class="nav-icon">⚙</span><span data-i="engines"></span></a>
+      <a class="nav-link" href="#logs-panel"><span class="nav-icon">≡</span><span data-i="logs"></span></a>
+    </nav>
+    <div class="sidebar-bottom"><span class="online-pulse"></span><span data-i="localService">سرویس محلی DNSForge</span><small id="ver"></small></div>
+  </aside>
 
-  <div class="card">
-    <h2 data-i="status"></h2>
-    <div class="grid">
-      <div class="stat"><div class="t" data-i="mode"></div><div class="v" id="st-mode">—</div></div>
-      <div class="stat"><div class="t" data-i="balancer"></div><div class="v" id="st-bal">—</div></div>
-      <div class="stat"><div class="t" data-i="instances"></div><div class="v" id="st-inst">0</div></div>
-      <div class="stat"><div class="t" data-i="lasttest"></div><div class="v" id="st-last">—</div></div>
+  <main class="main-area">
+    <div class="topbar">
+      <div class="crumb"><span data-i="dashboard"></span><span class="crumb-sep">/</span><b>DNSForge</b></div>
+      <div class="top-actions"><span class="top-status"><i id="hdot" class="dot"></i><span data-i="serviceStatus">وضعیت سرویس</span></span><button id="btn-lang" class="lang-btn">EN / فا</button></div>
     </div>
-    <div id="progress-wrap" style="display:none">
-      <div class="mut small" id="test-progress"></div>
-      <div class="progress"><i id="progress-bar"></i></div>
-    </div>
-    <div class="warn-note" id="open-proxy-warning" style="display:none"></div>
-    <div class="mut small" id="mode-detail"></div>
-  </div>
 
-  <div class="card">
-    <h2 data-i="servers"></h2>
-    <table id="tbl">
-      <thead><tr>
-        <th data-i="colServer"></th><th data-i="colEngine"></th><th data-i="colDomains"></th>
-        <th data-i="colState"></th><th data-i="colLat"></th><th data-i="colLoss"></th>
-        <th data-i="colSpeed"></th><th data-i="colRes"></th><th></th>
-      </tr></thead>
-      <tbody id="tbody"></tbody>
-    </table>
-    <div class="mut small" id="no-results" style="display:none" data-i="noresults"></div>
-  </div>
+    <div class="content">
+      <header class="page-head" id="overview">
+        <div><div class="eyebrow">DNSFORGE CONTROL CENTER</div><h1 data-i="pageTitle">داشبورد شبکه</h1><p data-i="pageSubtitle">مدیریت تونل‌ها، سرورها و وضعیت اتصال</p></div>
+        <div class="btns">
+          <button class="primary" id="btn-test"><span>⌁</span> <span data-i="test"></span></button>
+          <button class="green" id="btn-best"><span>⚡</span> <span data-i="best"></span></button>
+          <input id="multi-count" type="number" min="1" max="50" value="2" title="تعداد سرور">
+          <button id="btn-multi"><span>⇄</span> <span data-i="multi"></span></button>
+          <button class="red" id="btn-stop"><span>■</span> <span data-i="stop"></span></button>
+        </div>
+      </header>
 
-  <div class="card">
-    <h2 data-i="importTitle"></h2>
-    <textarea id="import-links" dir="ltr" rows="5" placeholder="soar://...&#10;cottendns://..."></textarea>
-    <div class="row" style="margin-top:8px"><span class="mut small" data-i="importEngine"></span><select id="import-engine"><option value="auto">Auto</option><option value="masterdns">MasterDNS</option><option value="stormdns">StormDNS</option><option value="cottendns">CottenDNS</option><option value="soar">Soar</option></select><button class="green" id="btn-import" data-i="importBtn"></button></div>
-  </div>
+      <section class="card status-card" id="status-panel">
+        <div class="section-head"><div><h2 data-i="status"></h2><p data-i="statusHint">نمای کلی عملکرد و اتصال فعلی</p></div><span class="live-label"><i></i><span data-i="live">LIVE</span></span></div>
+        <div class="grid">
+          <div class="stat"><div class="stat-top"><span class="stat-icon blue">◉</span><span class="t" data-i="mode"></span></div><div class="v" id="st-mode">—</div><div class="stat-foot" data-i="currentMode">حالت عملیاتی</div></div>
+          <div class="stat"><div class="stat-top"><span class="stat-icon cyan">⇄</span><span class="t" data-i="balancer"></span></div><div class="v" id="st-bal">—</div><div class="stat-foot" data-i="proxyEndpoint">نقطه اتصال پروکسی</div></div>
+          <div class="stat"><div class="stat-top"><span class="stat-icon green-icon">▣</span><span class="t" data-i="instances"></span></div><div class="v" id="st-inst">0</div><div class="stat-foot" data-i="activeTunnels">تونل فعال</div></div>
+          <div class="stat"><div class="stat-top"><span class="stat-icon amber">◷</span><span class="t" data-i="lasttest"></span></div><div class="v" id="st-last">—</div><div class="stat-foot" data-i="lastTestTime">زمان آخرین بررسی</div></div>
+        </div>
+        <div id="progress-wrap" class="progress-wrap" style="display:none"><div class="mut small" id="test-progress"></div><div class="progress"><i id="progress-bar"></i></div></div>
+        <div class="warn-note" id="open-proxy-warning" style="display:none"></div>
+        <div class="mut small mode-detail" id="mode-detail"></div>
+        <div class="mut small multi-note" data-i="multiNote"></div>
+      </section>
 
-  <div class="card">
-    <h2><span data-i="addserver"></span> <span class="mut small" data-i="addhint"></span></h2>
-    <div class="row" style="margin-bottom:8px">
-      <span class="mut small" data-i="name"></span><input id="sv-name" style="width:140px">
-      <span class="mut small" data-i="engine"></span><select id="sv-engine"></select>
-      <span class="mut small" data-i="method"></span>
-      <select id="sv-method"><option value="0">0</option><option value="1" selected>1 — XOR</option>
-        <option value="2">2 — ChaCha20</option><option value="3">3 — AES-128-GCM</option>
-        <option value="4">4 — AES-192-GCM</option><option value="5">5 — AES-256-GCM</option></select>
-    </div>
-    <div class="row" style="margin-bottom:8px">
-      <span class="mut small" data-i="domains"></span>
-      <input id="sv-domains" class="wide" style="width:320px" placeholder="a.example.com, b.example.com" dir="ltr">
-      <span class="mut small" data-i="key"></span>
-      <input id="sv-key" style="width:260px" dir="ltr">
-    </div>
-    <div class="row" style="margin-top:8px">
-      <span class="mut small" data-i="overrides"></span>
-      <input id="sv-overrides" style="width:280px" value="{}" dir="ltr">
-    </div>
-    <div class="row" style="margin-top:10px">
-      <button class="green" id="btn-sv-save">💾 <span data-i="save"></span></button>
-      <button id="btn-sv-cancel" style="display:none" data-i="cancel"></button>
-      <span class="mut small" id="sv-editing"></span>
-    </div>
-  </div>
+      <section class="card" id="servers-panel">
+        <div class="section-head"><div><h2 data-i="servers"></h2><p data-i="serversHint">وضعیت و کیفیت اتصال سرورها</p></div><span class="section-count" data-i="serverList">SERVER LIST</span></div>
+        <div class="table-wrap"><table id="tbl"><thead><tr>
+          <th data-i="colServer"></th><th data-i="colEngine"></th><th data-i="colDomains"></th><th data-i="colState"></th><th data-i="colLat"></th><th data-i="colLoss"></th><th data-i="colSpeed"></th><th data-i="colRes"></th><th></th>
+        </tr></thead><tbody id="tbody"></tbody></table></div>
+        <div class="mut small empty-state" id="no-results" style="display:none" data-i="noresults"></div>
+      </section>
 
-  <details class="card">
-    <summary data-i="engines"></summary>
-    <div id="engines-rows"></div>
-  </details>
+      <section class="card" id="import-panel">
+        <div class="section-head"><div><h2 data-i="importTitle"></h2><p data-i="importHint">چند لینک را هم‌زمان وارد کنید؛ هر لینک در یک خط</p></div><span class="section-icon">⇧</span></div>
+        <textarea id="import-links" dir="ltr" rows="5" placeholder="soar://...&#10;cottendns://..."></textarea>
+        <div class="row form-actions"><label class="mut small" data-i="importEngine"></label><select id="import-engine"><option value="auto">Auto</option><option value="masterdns">MasterDNS</option><option value="stormdns">StormDNS</option><option value="cottendns">CottenDNS</option><option value="soar">Soar</option></select><button class="green" id="btn-import" data-i="importBtn"></button></div>
+      </section>
 
-  <div class="card">
-    <h2 data-i="resolvers"></h2>
-    <textarea id="global-resolvers" dir="ltr" rows="5" placeholder="1.1.1.1&#10;8.8.8.8:53"></textarea>
-    <div class="row" style="margin-top:8px"><button class="green" id="btn-resolvers-save" data-i="saveResolvers"></button><span class="mut small" data-i="resolverNote"></span></div>
-  </div>
+      <section class="card" id="profile-panel">
+        <div class="section-head"><div><h2 data-i="addserver"></h2><p data-i="addhint"></p></div><span class="section-icon">＋</span></div>
+        <div class="form-grid">
+          <label><span data-i="name"></span><input id="sv-name"></label>
+          <label><span data-i="engine"></span><select id="sv-engine"></select></label>
+          <label><span data-i="method"></span><select id="sv-method"><option value="0">0</option><option value="1" selected>1 — XOR</option><option value="2">2 — ChaCha20</option><option value="3">3 — AES-128-GCM</option><option value="4">4 — AES-192-GCM</option><option value="5">5 — AES-256-GCM</option></select></label>
+          <label class="span-2"><span data-i="domains"></span><input id="sv-domains" placeholder="a.example.com, b.example.com" dir="ltr"></label>
+          <label class="span-2"><span data-i="key"></span><input id="sv-key" dir="ltr"></label>
+          <label class="span-2"><span data-i="overrides"></span><input id="sv-overrides" value="{}" dir="ltr"></label>
+        </div>
+        <div class="row form-actions"><button class="green" id="btn-sv-save">▣ <span data-i="save"></span></button><button id="btn-sv-cancel" style="display:none" data-i="cancel"></button><span class="mut small" id="sv-editing"></span></div>
+      </section>
 
-  <div class="card">
-    <h2 data-i="logs"></h2>
-    <div class="row">
-      <select id="log-server"></select>
-      <button id="btn-log" data-i="show"></button>
+      <section class="card" id="resolver-panel">
+        <div class="section-head"><div><h2 data-i="resolvers"></h2><p data-i="resolverDescription">فهرست مشترک برای تمام پروفایل‌ها</p></div><span class="section-icon">◈</span></div>
+        <textarea id="global-resolvers" dir="ltr" rows="5" placeholder="1.1.1.1&#10;8.8.8.8:53"></textarea>
+        <div class="row form-actions"><button class="green" id="btn-resolvers-save" data-i="saveResolvers"></button><span class="mut small" data-i="resolverNote"></span></div>
+      </section>
+
+      <details class="card" id="engines-panel">
+        <summary><span data-i="engines"></span><span class="mut small" data-i="engineManageHint">مدیریت موتور‌ها و فایل‌های اجرایی</span></summary>
+        <div id="engines-rows"></div>
+      </details>
+
+      <section class="card" id="logs-panel">
+        <div class="section-head"><div><h2 data-i="logs"></h2><p data-i="logsHint">گزارش اجرای موتور انتخاب‌شده</p></div><span class="section-icon">≡</span></div>
+        <div class="row"><select id="log-server"></select><button id="btn-log" data-i="show"></button></div>
+        <pre id="log-out"></pre>
+      </section>
+      <footer class="footer">DNSForge <span>•</span> <span data-i="footerText">مدیریت هوشمند تونل‌های DNS</span></footer>
     </div>
-    <pre id="log-out"></pre>
-  </div>
+  </main>
 </div>
 <script src="app.js"></script>
 </body>
