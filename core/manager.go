@@ -533,9 +533,13 @@ func (m *Manager) runFunnel(only []string, cancel chan struct{}) {
 			if a := alive[sv.Name]; len(a) > 0 && resolverTotals[sv.Name] > 0 {
 				total := resolverTotals[sv.Name]
 				if len(a) < total && len(a) >= 3 {
-					ovf := filepath.Join(sv.Dir, "run", "resolvers_test.txt")
-					_ = os.WriteFile(ovf, []byte(strings.Join(a, "\n")+"\n"), 0o644)
-					inst.resolverOvr = ovf
+					runDir := filepath.Join(sv.Dir, "run")
+					if err := os.MkdirAll(runDir, 0o755); err == nil {
+						ovf := filepath.Join(runDir, "resolvers_test.txt")
+						if err := os.WriteFile(ovf, []byte(strings.Join(a, "\n")+"\n"), 0o644); err == nil {
+							inst.resolverOvr = ovf
+						}
+					}
 				}
 			}
 			ok := m.launch(&sv, inst)
