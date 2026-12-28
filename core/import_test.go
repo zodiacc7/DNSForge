@@ -75,3 +75,29 @@ func TestImportPlainDomainKeyPairs(t *testing.T) {
 	if len(servers) != 2 { t.Fatalf("got %d servers", len(servers)) }
 	if servers[0].ResolversCount != 0 { t.Fatalf("unexpected resolvers count: %d", servers[0].ResolversCount) }
 }
+
+func TestParsePlainGroupedResolversAndCodingMethods(t *testing.T) {
+	input := "a.example.com,b.example.com\\n0123456789abcdef0123456789abcdef\\n\\\"data-encryption-method\\\": \\\"5\\\"\\n\\nc.example.com\\ncustom-key-value-12345678901234567890\\nxor"
+	got, _ := parsePlainPairs(input)
+	if len(got) != 2 { t.Fatalf("got %d groups", len(got)) }
+	if len(got[0].domains) != 2 || got[0].domains[1] != "b.example.com" { t.Fatalf("first group = %#v", got[0]) }
+	if got[0].method != 5 { t.Fatalf("first method = %d", got[0].method) }
+	if got[1].method != 1 { t.Fatalf("second method = %d", got[1].method) }
+}
+
+func TestImportPlainSkipsDuplicateDomainsAcrossKeys(t *testing.T) {
+	root := t.TempDir()
+	profiles := filepath.Join(root, "profiles")
+	data := filepath.Join(root, "data")
+	if err := os.MkdirAll(profiles, 0755); err != nil { t.Fatal(err) }
+	input := "dup.example.com\\nfirst-key-123456789012345678901234\\n\\nunique.example.com\\nsecond-key-123456789012345678901234\\n\\ndup.example.com\\nthird-key-123456789012345678901234"
+	ok, msg := ImportShareLinks(profiles, data, input, "masterdns")
+	if !ok { t.Fatalf("import failed: %s", msg) }
+	servers := ListServers(profiles, data)
+	if len(servers) != 2 { t.Fatalf("expected 2 profiles, got %d", len(servers)) }
+	for _, sv := range servers {
+		for _, d := range sv.Domains {
+			if d == "dup.example.com" && sv.Name == "dup-example-com-2" { t.Fatal("duplicate domain imported twice") }
+		}
+	}
+}
