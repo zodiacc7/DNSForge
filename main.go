@@ -2,6 +2,7 @@ package main
 
 import (
 	"embed"
+	"io/fs"
 	"log"
 
 	"github.com/wailsapp/wails/v2"
@@ -11,7 +12,11 @@ import (
 )
 
 //go:embed all:frontend
-var assets embed.FS
+var assetsFS embed.FS
+
+// assets is the frontend root (index.html at the top level). Wails serves
+// from the FS root, so the "frontend" directory prefix must be stripped.
+var assets, _ = fs.Sub(assetsFS, "frontend")
 
 func main() {
 	app := NewApp()
