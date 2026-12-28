@@ -14,9 +14,11 @@ local interface: a SOCKS5 TCP listener on 127.0.0.1 and a per-instance port.
 | Soar | `-config <file> -resolvers <file>` | Runs the DNSForge-owned `soar-client` wrapper. The key must be a base64-encoded 32-byte Ed25519 server public key. CIDR resolver entries are ignored by this wrapper. |
 
 The argument templates are defined in `core/engine.go`; the Soar adapter is
-implemented in `engines/soar-client`. The app must keep these command-line
-contracts and config templates aligned with the pinned engine revisions in
-`engines/lock.json`.
+implemented in `engines/soar-client`. A Soar profile must have at least one
+concrete resolver address in its profile resolver file, shared resolver file,
+or custom template; a CIDR-only list is not sufficient. The app must keep
+these command-line contracts and config templates aligned with the pinned
+engine revisions in `engines/lock.json`.
 
 ## What Multi mode actually does
 
