@@ -3,6 +3,8 @@ package core
 import (
 	"encoding/base64"
 	"net"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 )
@@ -121,4 +123,31 @@ func TestShutdownClosesMonitorAndWaits(t *testing.T) {
 		t.Fatal("monitor stop signal was not closed")
 	}
 	m.startMonitor()
+}
+
+func TestSoarRequiresConcreteResolvers(t *testing.T) {
+	if hasConcreteResolverText("10.0.0.0/24\n# resolver") {
+		t.Fatal("CIDR-only resolver list must not be accepted by Soar")
+	}
+	if !hasConcreteResolverText("# comment\n1.1.1.1:53") {
+		t.Fatal("concrete resolver address was not recognized")
+	}
+	root := t.TempDir()
+	profiles := filepath.Join(root, "profiles")
+	data := filepath.Join(root, "data")
+	if err := os.MkdirAll(profiles, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(data, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if hasSoarResolverSource(profiles, data, "", "") {
+		t.Fatal("empty Soar resolver sources must be rejected")
+	}
+	if err := os.WriteFile(filepath.Join(root, "resolvers.txt"), []byte("9.9.9.9\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if !hasSoarResolverSource(profiles, data, "", "") {
+		t.Fatal("shared resolver file was not recognized")
+	}
 }
