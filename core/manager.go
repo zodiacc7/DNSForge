@@ -81,7 +81,7 @@ type State struct {
 	Version   string                    `json:"version"`
 }
 
-const Version = "0.1.1"
+const Version = "0.2.0"
 
 func (m *Manager) State() State {
 	m.mu.Lock()

@@ -4,7 +4,7 @@ All notable changes to DNSForge are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.2.0] - 2026-12-27
 
 ### Added
 
@@ -72,5 +72,6 @@ First public release — **Phase 0 scaffold**.
 - Soar has no working client yet (library-only upstream).
 - No automated release CI yet (Phase 3).
 
+[0.2.0]: https://github.com/zodiacc7/DNSForge/releases/tag/v0.2.0
 [0.1.1]: https://github.com/zodiacc7/DNSForge/releases/tag/v0.1.1
 [0.1.0]: https://github.com/zodiacc7/DNSForge/releases/tag/v0.1.0
