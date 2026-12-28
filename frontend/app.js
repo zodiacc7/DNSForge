@@ -148,7 +148,7 @@ function applyLang(){
     if (typeof v === "string") el.textContent = v;
   });
   const pb = document.getElementById("preview-banner"); if (pb) pb.textContent = t("preview");
-  $("t-title").textContent = lang==="fa" ? "DNSForge" : "DNSForge";
+  const title = $("t-title"); if (title) title.textContent = "DNSForge";
   document.querySelectorAll("button, input, select, textarea").forEach(el=>{
     if (el._i) el.placeholder = el._i[lang] ?? el.placeholder;
   });
