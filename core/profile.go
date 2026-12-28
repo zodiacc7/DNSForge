@@ -119,13 +119,27 @@ func hasConcreteResolverText(text string) bool {
 	return false
 }
 
+func hasTemplateSoarResolvers(dataDir string) bool {
+	tpl, err := GetTemplate(dataDir, "soar")
+	if err != nil {
+		return false
+	}
+	values, _ := TOMLParse(tpl)["RESOLVERS"].([]string)
+	for _, value := range values {
+		if strings.TrimSpace(value) != "" && !strings.Contains(value, "/") {
+			return true
+		}
+	}
+	return false
+}
+
 func hasSoarResolverSource(profilesDir, dataDir, candidateText, existingPath string) bool {
 	if strings.TrimSpace(candidateText) != "" {
-		return hasConcreteResolverText(candidateText)
+		return hasConcreteResolverText(candidateText) || hasTemplateSoarResolvers(dataDir)
 	}
 	if existingPath != "" {
 		if b, err := os.ReadFile(existingPath); err == nil {
-			return hasConcreteResolverText(string(b))
+			return hasConcreteResolverText(string(b)) || hasTemplateSoarResolvers(dataDir)
 		}
 	}
 	for _, path := range []string{
@@ -136,16 +150,7 @@ func hasSoarResolverSource(profilesDir, dataDir, candidateText, existingPath str
 			return true
 		}
 	}
-	if tpl, err := GetTemplate(dataDir, "soar"); err == nil {
-		if values, ok := TOMLParse(tpl)["RESOLVERS"].([]string); ok {
-			for _, value := range values {
-				if strings.TrimSpace(value) != "" && !strings.Contains(value, "/") {
-					return true
-				}
-			}
-		}
-	}
-	return false
+	return hasTemplateSoarResolvers(dataDir)
 }
 
 func validateEngineKey(engine, key string) error {
