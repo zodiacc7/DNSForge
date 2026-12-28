@@ -1,28 +1,37 @@
 {
   "masterdns": {
     "repo": "https://github.com/masterking32/MasterDnsVPN",
-    "commit": "PIN_BEFORE_RELEASE",
+    "commit": "f6432df54cbc6f4c3a3ee30591f0ea663c67f7d4",
     "license": "MIT",
+    "package": "./cmd/client",
     "build": "go build -trimpath -o clients/masterdns-client-windows-amd64.exe ./cmd/client",
-    "notes": "pin the exact commit before each release and record sha256 of the binary"
+    "notes": "CLI: -config -log -resolvers"
   },
   "stormdns": {
     "repo": "https://github.com/nullroute1970/StormDNS",
-    "commit": "PIN_BEFORE_RELEASE",
+    "commit": "a9a8e92a51f08c3030d7a1656cafd3bf07c9903b",
     "license": "MIT",
+    "package": "./cmd/client",
     "build": "go build -trimpath -o clients/stormdns-client-windows-amd64.exe ./cmd/client",
-    "notes": "adjust the client package path to the upstream layout at pin time"
+    "notes": "CLI: -config -resolvers (no -log)"
   },
   "cottendns": {
     "repo": "https://github.com/TaJirax/cottenDNS",
-    "commit": "PIN_BEFORE_RELEASE",
+    "commit": "ac8e86ed83a5006ab320468daaebe759d9574da6",
     "license": "MIT",
-    "build": "go build -trimpath -o clients/cottendns-client-windows-amd64.exe ./cmd/client"
+    "package": "./cmd/client",
+    "build": "go build -trimpath -o clients/cottendns-client-windows-amd64.exe ./cmd/client",
+    "notes": "CLI: -config -resolvers (no -log). Bundles QPACK / QUIC-go / Soar licenses"
   },
   "soar": {
     "repo": "https://github.com/getlantern/soar",
+    "commit": "2a113bf20907a305c6bfb4b0f49141a88a10b5ce",
     "version": "v0.2.6",
     "license": "Apache-2.0",
-    "build": "library-only upstream: requires a custom SOCKS5 wrapper client; placeholder for Phase 2"
+    "source": "local",
+    "path": "engines/soar-client",
+    "package": ".",
+    "build": "go build -trimpath -o clients/soar-client-windows-amd64.exe . (in engines/soar-client)",
+    "notes": "DNSForge wrapper: SOCKS5 over the Soar library pinned to the v0.2.6 tag commit. Upstream repo is used for its LICENSE only."
   }
 }

@@ -30,20 +30,22 @@ var enginePresets = map[string]Engine{
 	},
 	"stormdns": {
 		Key: "stormdns", Label: "StormDNS", Format: "toml",
-		Args:          []string{"-config", "{config}", "-log", "{log}"},
+		// upstream CLI has no -log flag; the launcher captures stdout/stderr itself
+		Args:          []string{"-config", "{config}"},
 		ResolversArgs: []string{"-resolvers", "{resolvers}"},
 		Note:          "StormDNS client (MIT); resolvers via client_resolvers.txt",
 	},
 	"cottendns": {
 		Key: "cottendns", Label: "CottenDNS / CottenMax", Format: "toml",
-		Args:          []string{"-config", "{config}", "-log", "{log}"},
+		Args:          []string{"-config", "{config}"},
 		ResolversArgs: []string{"-resolvers", "{resolvers}"},
 		Note:          `CottenMax = override {"TUNNEL_MODE":"cottenmax"} (MIT)`,
 	},
 	"soar": {
-		Key: "soar", Label: "Soar (custom)", Format: "text",
-		Args: []string{}, ResolversArgs: []string{},
-		Note: "upstream is a Go library; wire your custom SOCKS5 binary here",
+		Key: "soar", Label: "Soar", Format: "toml",
+		Args:          []string{"-config", "{config}"},
+		ResolversArgs: []string{"-resolvers", "{resolvers}"},
+		Note:          "Soar DNS tunnel (Apache-2.0) via engines/soar-client, a local SOCKS5 wrapper over github.com/getlantern/soar v0.2.6",
 	},
 }
 
@@ -172,11 +174,14 @@ QUERY_TYPES = ["TXT"]
 STANDBY_DOMAINS = []
 LOG_LEVEL = "INFO"
 `,
-	"soar": `# Soar (custom engine) — upstream is a Go library without a standalone
-# SOCKS5 client. Configure your own binary in the Engines section.
-ZONE = "t1.example.com"
-SERVER_PUBLIC_KEY = ""
-RESOLVERS = ["8.8.8.8:53", "1.1.1.1:53"]
+	"soar": `# DNSForge shared Soar base template (wrapper: engines/soar-client)
+# DOMAINS = the tunnel zone delegated to soar-server; ENCRYPTION_KEY = the
+# server public key printed by: soar-server pubkey key   (base64)
+DOMAINS = ["t1.example.com"]
+DATA_ENCRYPTION_METHOD = 1
+ENCRYPTION_KEY = ""
+LISTEN_IP = "127.0.0.1"
+LISTEN_PORT = 18000
 `,
 }
 

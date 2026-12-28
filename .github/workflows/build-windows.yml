@@ -1,9 +1,9 @@
 name: Build Windows
 
-# Builds DNSForge.exe on a real Windows runner (WebView2 + full Go module
-# access). Runs on version tags (attaches the exe to the GitHub release) and
-# on manual dispatch (artifact; optionally also attached to an existing release
-# when the release_tag input is set).
+# Builds DNSForge.exe and the pinned engine clients on a Windows runner, then
+# packages a ZIP (exe + clients/ + licenses). Runs on version tags (files are
+# attached to the GitHub release), on manual dispatch (artifacts only), or on
+# manual dispatch with release_tag set (files attached to that existing release).
 on:
   push:
     tags:
@@ -11,11 +11,11 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Version to stamp into the binary (e.g. 0.1.0)"
+        description: "Version to stamp into the binary (e.g. 0.2.0)"
         required: true
-        default: "0.1.0"
+        default: "0.2.0"
       release_tag:
-        description: "Existing release tag to attach the exe to (optional, e.g. v0.1.0)"
+        description: "Existing release tag to attach the files to (optional, e.g. v0.2.0)"
         required: false
         default: ""
 
@@ -27,20 +27,25 @@ env:
 
 jobs:
   test:
-    name: Core tests (linux)
+    name: Tests (linux)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - name: go vet + test
+      - name: "core: vet + test"
         run: |
           go vet ./core/
           go test -count=1 ./core/
+      - name: "soar-client wrapper: vet + test"
+        working-directory: engines/soar-client
+        run: |
+          go vet ./...
+          go test -count=1 ./...
 
   build:
-    name: Build DNSForge.exe (windows/amd64)
+    name: Build DNSForge + engines (windows/amd64)
     needs: test
     runs-on: windows-latest
     steps:
@@ -62,6 +67,10 @@ jobs:
           echo "version=$V" >> "$GITHUB_OUTPUT"
           echo "Building version $V"
 
+      - name: Build engine clients (pinned commits from engines/lock.json)
+        shell: bash
+        run: scripts/build-engines.sh windows amd64
+
       - name: Install Wails CLI
         run: go install github.com/wailsapp/wails/v2/cmd/wails@${{ env.WAILS_VERSION }}
 
@@ -73,13 +82,30 @@ jobs:
         run: |
           wails build -platform windows/amd64 -tags desktop,production -trimpath -clean \
             -ldflags "-w -s -X dnsforge/core.Version=${{ steps.ver.outputs.version }}"
-          mkdir -p dist
-          cp build/bin/DNSForge.exe "dist/DNSForge-${{ steps.ver.outputs.version }}-windows-amd64.exe"
+          test -f build/bin/DNSForge.exe
+
+      - name: Package ZIP (exe + clients + licenses)
+        shell: pwsh
+        run: |
+          $v = "${{ steps.ver.outputs.version }}"
+          $name = "DNSForge-$v-windows-amd64"
+          $stage = Join-Path "dist" $name
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          Copy-Item build/bin/DNSForge.exe $stage
+          Copy-Item -Recurse clients $stage/clients
+          Copy-Item LICENSE, THIRD_PARTY_NOTICES.md, README.md $stage
+          Compress-Archive -Path $stage -DestinationPath "dist/$name.zip" -Force
+          Copy-Item build/bin/DNSForge.exe "dist/DNSForge-$v-windows-amd64.exe"
+          Get-ChildItem -Recurse $stage/clients | Select-Object FullName, Length | Format-Table -AutoSize | Out-String | Write-Host
+
+      - name: Checksums
+        shell: bash
+        run: |
           cd dist
-          sha256sum *.exe > SHA256SUMS-windows-amd64.txt
+          sha256sum DNSForge-*-windows-amd64.zip DNSForge-*-windows-amd64.exe > SHA256SUMS-windows-amd64.txt
           cat SHA256SUMS-windows-amd64.txt
 
-      - name: Upload artifact
+      - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
           name: DNSForge-${{ steps.ver.outputs.version }}-windows-amd64

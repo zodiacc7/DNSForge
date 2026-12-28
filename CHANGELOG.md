@@ -4,6 +4,32 @@ All notable changes to DNSForge are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- All four engines are built from pinned upstream commits (`engines/lock.json`):
+  MasterDNS `f6432df`, StormDNS `a9a8e92`, CottenDNS `ac8e86e`, Soar v0.2.6 `2a113bf`.
+- `engines/soar-client`: a local SOCKS5 wrapper around the Soar library. It reads the
+  DNSForge TOML config and the resolver file, and serves CONNECT through the Soar tunnel.
+  Tested end to end on loopback (`soar-server` + wrapper + HTTP fetch, plus recovery
+  after a server restart).
+- CI builds all engine clients on `windows-latest` and ships a ZIP
+  (`DNSForge-<version>-windows-amd64.zip`) with `DNSForge.exe`, `clients/`, and the
+  upstream licenses.
+- Tests for the engine presets (`core/engine_presets_test.go`) and for the wrapper.
+
+### Changed
+
+- `scripts/build-engines.sh` reads `lock.json` with node (no jq), fetches each pinned
+  commit, refuses unpinned entries, and writes SHA-256 sums.
+
+### Fixed
+
+- StormDNS and CottenDNS presets passed `-log`, which their CLIs do not define, so the
+  process exited on start. The presets now use `-config` and `-resolvers` only.
+- Soar preset: now uses the TOML format and the wrapper, instead of a placeholder.
+
 ## [0.1.1] - 2026-12-27
 
 ### Fixed
