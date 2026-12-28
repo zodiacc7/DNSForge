@@ -160,4 +160,10 @@ func TestSoarRequiresConcreteResolvers(t *testing.T) {
 	if hasSoarResolverSource(profiles, data, "", local) {
 		t.Fatal("shared resolver must not override an existing local CIDR-only list")
 	}
+	if err := SaveTemplate(data, "soar", defaultTemplates["soar"]+"\nRESOLVERS = [\"1.1.1.1:53\"]\n"); err != nil {
+		t.Fatal(err)
+	}
+	if !hasSoarResolverSource(profiles, data, "10.0.0.0/24", "") {
+		t.Fatal("concrete resolver in custom Soar template was not recognized")
+	}
 }
