@@ -50,7 +50,9 @@ wails build -tags desktop,production
 هر موتور به‌صورت یک پردازش مستقل اجرا می‌شود و باید یک SOCKS5 محلی با پشتیبانی
 از TCP CONNECT ارائه کند. بالانسر DNSForge در حال حاضر UDP ASSOCIATE ندارد.
 Multi یعنی توزیع اتصال‌های مجزا بین موتورهای سالم، نه تجمیع پهنای‌باند یک جریان.
-Failover فقط پیش از اعلام موفقیت SOCKS5 انجام می‌شود.
+Failover فقط پیش از اعلام موفقیت SOCKS5 انجام می‌شود. پیش‌تست عمومی Resolver
+در فاز 1 فقط UDP/53 را بررسی می‌کند و صرفاً جنبه تشخیصی دارد؛ نتیجه آن نباید
+Resolverهای قابل استفاده برای یک موتور با Transport متفاوت را حذف کند.
 
 جزئیات تفاوت MasterDNS، StormDNS، CottenDNS/CottenMax و Soar در
 [مستند قرارداد ادغام](docs/ENGINE_INTEGRATION.md) آمده است.
