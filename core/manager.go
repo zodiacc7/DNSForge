@@ -6,11 +6,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
-	"runtime"
 	"time"
 )
 
@@ -813,12 +813,14 @@ func (m *Manager) runConnect(mode string, count int, all []Server, cancel chan s
 		return
 	}
 
+	m.mu.Lock()
 	online := 0
 	for _, inst := range started {
 		if inst.Status == "online" {
 			online++
 		}
 	}
+	m.mu.Unlock()
 
 	// If a selected engine failed to start, try the next ranked candidates.
 	for _, sv := range picks {
