@@ -14,23 +14,7 @@ import (
 	"strings"
 )
 
-var domainLabel = regexp.MustCompile(`^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?package core
-
-import (
-	"encoding/base64"
-	"encoding/json"
-	"fmt"
-	"net"
-	"net/url"
-	"os"
-	"path/filepath"
-	"regexp"
-	"sort"
-	"strconv"
-	"strings"
-)
-
-var domainLabel = regexp.MustCompile()
+var domainLabel = regexp.MustCompile("^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$")
 
 func firstItem(v any) any {
 	if a, ok := v.([]any); ok && len(a) > 0 { return a[0] }
@@ -96,9 +80,9 @@ func parseCodingMethod(s string) (int, bool) {
 	v = strings.Trim(strings.TrimSpace(v), "\\\"' ,{}")
 	v = strings.ToLower(v)
 	switch v {
-	case "0", "none":
+	case "none", "0":
 		return 0, true
-	case "1", "xor":
+	case "xor", "1":
 		return 1, true
 	}
 	n, err := strconv.Atoi(v)
