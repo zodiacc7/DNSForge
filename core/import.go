@@ -44,6 +44,30 @@ func decodeSharePayload(raw string) (map[string]any, error) {
 }
 
 func ImportShareLinks(profilesDir, dataDir, input, selectedEngine string) (bool, string) {
+	if !strings.Contains(input, "://") { return importPlainPairs(profilesDir, dataDir, input, selectedEngine) }
+func importPlainPairs(profilesDir, dataDir, input, selectedEngine string) (bool, string) {
+	engine := strings.ToLower(strings.TrimSpace(selectedEngine))
+	if engine == "" || engine == "auto" { engine = "masterdns" }
+	lines := make([]string, 0)
+	for _, raw := range strings.Split(strings.ReplaceAll(input, "\r", ""), "\n") {
+		line := strings.TrimSpace(raw)
+		if line != "" && !strings.HasPrefix(line, "#") { lines = append(lines, line) }
+	}
+	if len(lines) < 2 || len(lines)%2 != 0 { return false, "plain config format requires domain/key pairs, one value per line" }
+	created := 0
+	for i := 0; i < len(lines); i += 2 {
+		domain, key := lines[i], lines[i+1]
+		name := SafeName(strings.ReplaceAll(domain, ".", "-"))
+		if name == "" { name = fmt.Sprintf("imported-%d", i/2+1) }
+		base := name
+		for n := 2; fileExists(filepath.Join(profilesDir, name)); n++ { name = fmt.Sprintf("%s-%d", base, n) }
+		ok, _ := CreateServer(profilesDir, dataDir, map[string]any{"name": name, "engine": engine, "domains": domain, "key": key, "method": 1, "overrides": "{}"})
+		if ok { created++ }
+	}
+	if created == 0 { return false, "no configs imported; check engine and key format" }
+	return true, fmt.Sprintf("%d imported", created)
+}
+
 	lines := strings.FieldsFunc(input, func(r rune) bool { return r == '\n' || r == '\r' })
 	if len(lines) == 0 { return false, "no config links" }
 	created, skipped := 0, 0
