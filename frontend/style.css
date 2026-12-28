@@ -19,3 +19,12 @@ details.card>summary{cursor:pointer;list-style:none;color:#e8efff;font-size:14px
 @media(max-width:1100px){.sidebar{width:205px}.main-area{margin-inline-start:205px}.content{padding:24px 20px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:760px){.sidebar{position:static;width:auto;height:auto;padding:12px 14px}.brand{padding:0 4px 12px;border:0}.nav-caption,.sidebar-bottom{display:none}nav{display:flex;overflow-x:auto;gap:5px;padding-top:10px;border-top:1px solid #1c2940}.nav-link{height:36px;flex:0 0 auto;padding:0 10px;font-size:11px}.nav-icon{font-size:15px}.main-area{margin:0}.topbar{height:48px;padding:0 16px}.content{padding:20px 13px}.page-head{align-items:flex-start}.btns{width:100%}.btns button{flex:1}.grid{gap:8px}.stat{padding:11px}.stat .v{font-size:18px}.form-grid{grid-template-columns:1fr 1fr}.form-grid label.span-2{grid-column:span 2}.card{padding:15px}.top-status{display:none}}
 @media(max-width:420px){.grid{grid-template-columns:1fr 1fr}.form-grid{grid-template-columns:1fr}.form-grid label.span-2{grid-column:span 1}.crumb{font-size:10px}.btns button{font-size:10px;padding:8px}.page-head h1{font-size:21px}}
+
+html,body{height:100%;overflow:hidden}
+.content{height:calc(100vh - 62px);overflow-y:auto;overscroll-behavior:contain}
+.progress{height:9px;background:#26344a;border-radius:10px;overflow:hidden;margin-top:10px}
+.progress i{display:block;height:100%;width:38%;border-radius:10px;background:linear-gradient(90deg,#326cf4,#28c3d9,#326cf4);background-size:200% 100%;animation:dnsforge-progress 1.35s ease-in-out infinite}
+@keyframes dnsforge-progress{0%{transform:translateX(-115%);background-position:0 0}50%{transform:translateX(80%);background-position:100% 0}100%{transform:translateX(270%);background-position:0 0}}
+#progress-wrap{padding:10px 12px;border:1px solid #2b4770;background:#0d1b32;border-radius:10px}
+#test-progress{font-weight:700;color:#9fc0ff;min-height:18px}
+@media(max-width:760px){html,body{height:100%;overflow:hidden}.content{height:calc(100vh - 100px);overflow-y:auto}}
