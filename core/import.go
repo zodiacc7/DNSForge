@@ -128,6 +128,13 @@ func ImportShareLinks(profilesDir, dataDir, input, selectedEngine string) (bool,
 			v := strings.TrimSpace(firstValue(r))
 			if v != "" && v != "auto" { resolverSet[v] = true }
 		}
+		if len(resolverSet) > 0 {
+			_ = os.MkdirAll(filepath.Dir(resolverPath), 0755)
+			all := make([]string, 0, len(resolverSet))
+			for r := range resolverSet { all = append(all, r) }
+			sort.Strings(all)
+			_ = os.WriteFile(resolverPath, []byte(strings.Join(all, "\n")+"\n"), 0644)
+		}
 		if domain == "" || key == "" { skipped++; continue }
 		ok, _ := CreateServer(profilesDir, dataDir, map[string]any{
 			"name": name, "engine": engine, "domains": domain, "key": key,
