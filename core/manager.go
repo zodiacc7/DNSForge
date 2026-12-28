@@ -36,7 +36,6 @@ type Instance struct {
 	losses      []int
 	startedAt   time.Time
 	kill        func()
-	resolverOvr string
 }
 
 // Manager runs the engine instances, the smart test and the single-port balancer.
@@ -235,7 +234,7 @@ func (m *Manager) launch(sv *Server, inst *Instance) bool {
 	runCfg := filepath.Join(runDir, "client_config.toml")
 	_ = os.WriteFile(runCfg, []byte(TOMLPatch(string(cfgRaw), overrides)), 0o644)
 
-	res := inst.resolverOvr
+	res := ""
 	if res == "" {
 		if sv.ResolversFile != "" {
 			res = sv.ResolversFile
@@ -530,19 +529,6 @@ func (m *Manager) runFunnel(only []string, cancel chan struct{}) {
 			inst.Port = nextPort
 			nextPort++
 			m.instances[sv.Name] = inst
-			// reduced resolver list only when prefilter confidently found >=3
-			if a := alive[sv.Name]; len(a) > 0 && resolverTotals[sv.Name] > 0 {
-				total := resolverTotals[sv.Name]
-				if len(a) < total && len(a) >= 3 {
-					runDir := filepath.Join(sv.Dir, "run")
-					if err := os.MkdirAll(runDir, 0o755); err == nil {
-						ovf := filepath.Join(runDir, "resolvers_test.txt")
-						if err := os.WriteFile(ovf, []byte(strings.Join(a, "\n")+"\n"), 0o644); err == nil {
-							inst.resolverOvr = ovf
-						}
-					}
-				}
-			}
 			ok := m.launch(&sv, inst)
 			if !ok {
 				inst.Status = "dead"
