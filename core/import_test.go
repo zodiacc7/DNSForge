@@ -40,3 +40,24 @@ func TestImportCottenDNSShareLink(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	if string(resolvers) != "1.1.1.1\n8.8.8.8\n" { t.Fatalf("resolvers = %q", resolvers) }
 }
+
+func TestImportSoarShareLink(t *testing.T) {
+	root := t.TempDir()
+	profiles := filepath.Join(root, "profiles")
+	data := filepath.Join(root, "data")
+	if err := os.MkdirAll(profiles, 0755); err != nil { t.Fatal(err) }
+	key := base64.StdEncoding.EncodeToString(make([]byte, 32))
+	payload := map[string]any{"profile": map[string]any{
+		"name": "Imported Soar",
+		"resolvers": []string{"9.9.9.9"},
+		"server": map[string]any{"domain": "soar.example.test", "public_key": key},
+	}}
+	raw, err := json.Marshal(payload)
+	if err != nil { t.Fatal(err) }
+	link := "soar://" + base64.RawURLEncoding.EncodeToString(raw)
+	ok, msg := ImportShareLinks(profiles, data, link, "auto")
+	if !ok { t.Fatalf("import failed: %s", msg) }
+	sv := GetServer(profiles, data, "Imported-Soar")
+	if sv == nil || sv.Engine != "soar" { t.Fatalf("profile = %#v", sv) }
+	if len(sv.Domains) != 1 || sv.Domains[0] != "soar.example.test" { t.Fatalf("domains = %#v", sv.Domains) }
+}
