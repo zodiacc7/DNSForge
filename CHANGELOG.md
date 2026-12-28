@@ -4,6 +4,15 @@ All notable changes to DNSForge are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- The UI showed no text and no working language switch. `frontend/app.js` declared `$` twice (as a `const` and as a `function`), so the whole script failed to parse.
+- The window opened blank because the embedded frontend was rooted at `frontend/`, not at `index.html`. `main.go` now serves the directory contents through `fs.Sub`.
+- Table headers used `data-i="col-*"` keys that did not match the i18n keys.
+- The browser-preview banner did not update when the language changed.
+
 ## [0.1.0] - 2026-12-27
 
 First public release — **Phase 0 scaffold**.

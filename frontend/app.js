@@ -110,11 +110,10 @@ const fmtSp = x => !x ? "—" : x > 1048576 ? (x/1048576).toFixed(2)+" MB/s" : M
 const ago = ts => { if(!ts) return "—"; const d = (Date.now()/1000 - ts)|0;
   if(d<60) return d+"s"; if(d<3600) return (d/60|0)+"m"; if(d<86400) return (d/3600|0)+"h";
   return (d/86400|0)+"d"; };
-function toast(m){ const el=$("toast")||mkToast(); el.textContent=m; el.classList.add("show");
+function toast(m){ const el=document.getElementById("toast")||mkToast(); el.textContent=m; el.classList.add("show");
   clearTimeout(el._h); el._h=setTimeout(()=>el.classList.remove("show"),2600); }
-function mkToast(){ const el=document.createElement("div"); el.className="toast";
-  document.body.appendChild(el); $("toast",1); window.__toast=el; return el; }
-function $(id, _unused){ return document.getElementById(id) || (id==="toast" ? window.__toast : null); }
+function mkToast(){ const el=document.createElement("div"); el.id="toast"; el.className="toast";
+  document.body.appendChild(el); return el; }
 
 function applyLang(){
   document.documentElement.lang = lang;
@@ -123,6 +122,7 @@ function applyLang(){
     const v = t(el.dataset.i);
     if (typeof v === "string") el.textContent = v;
   });
+  const pb = document.getElementById("preview-banner"); if (pb) pb.textContent = t("preview");
   $("t-title").textContent = lang==="fa" ? "DNSForge" : "DNSForge";
   document.querySelectorAll("button, input, select, textarea").forEach(el=>{
     if (el._i) el.placeholder = el._i[lang] ?? el.placeholder;
@@ -285,5 +285,5 @@ document.addEventListener("click", async e=>{
 applyLang(); refresh(); setInterval(refresh, 2000);
 if (!bridge) {
   document.body.insertAdjacentHTML("afterbegin",
-    `<div class="warn-note" style="max-width:1040px;margin:12px auto">${t("preview")}</div>`);
+    `<div id="preview-banner" class="warn-note" style="max-width:1040px;margin:12px auto">${t("preview")}</div>`);
 }
