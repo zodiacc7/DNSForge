@@ -120,12 +120,12 @@ func hasConcreteResolverText(text string) bool {
 }
 
 func hasSoarResolverSource(profilesDir, dataDir, candidateText, existingPath string) bool {
-	if hasConcreteResolverText(candidateText) {
-		return true
+	if strings.TrimSpace(candidateText) != "" {
+		return hasConcreteResolverText(candidateText)
 	}
 	if existingPath != "" {
-		if b, err := os.ReadFile(existingPath); err == nil && hasConcreteResolverText(string(b)) {
-			return true
+		if b, err := os.ReadFile(existingPath); err == nil {
+			return hasConcreteResolverText(string(b))
 		}
 	}
 	for _, path := range []string{
