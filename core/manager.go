@@ -337,6 +337,30 @@ func waitPort(port int, timeout time.Duration, cancel <-chan struct{}) bool {
 	return false
 }
 
+func waitPortProgress(port int, timeout time.Duration, cancel <-chan struct{}, progress func(time.Duration)) bool {
+	started := time.Now()
+	deadline := started.Add(timeout)
+	lastUpdate := time.Time{}
+	for time.Now().Before(deadline) {
+		if isClosed(cancel) { return false }
+		if progress != nil && time.Since(lastUpdate) >= time.Second {
+			progress(time.Since(started))
+			lastUpdate = time.Now()
+		}
+		conn, err := net.DialTimeout("tcp", "127.0.0.1:"+strconv.Itoa(port), 600*time.Millisecond)
+		if err == nil {
+			_ = conn.Close()
+			return true
+		}
+		select {
+		case <-cancel:
+			return false
+		case <-time.After(400 * time.Millisecond):
+		}
+	}
+	return false
+}
+
 func isClosed(ch <-chan struct{}) bool {
 	if ch == nil {
 		return false
@@ -478,10 +502,11 @@ func (m *Manager) runFunnel(only []string, cancel chan struct{}) {
 		}
 		resolverTotals[sv.Name] = len(lines)
 		okAlive := []string{}
-		for _, ln := range lines {
+		for ri, ln := range lines {
 			if isClosed(cancel) {
 				break
 			}
+			m.setProgress(fmt.Sprintf("phase 1: %s — checking resolver %d/%d", sv.Name, ri+1, len(lines)))
 			if ip, port, valid := ParseResolverEntry(ln); valid {
 				if DNSAlive(ip, port, "www.google.com", 2500*time.Millisecond) {
 					okAlive = append(okAlive, ln)
@@ -493,7 +518,7 @@ func (m *Manager) runFunnel(only []string, cancel chan struct{}) {
 			m.setProgress(msgCancelled)
 			return
 		}
-		m.setProgress(fmt.Sprintf("phase 1: %s — %d/%d alive", sv.Name, len(okAlive), len(lines)))
+		m.setProgress(fmt.Sprintf("phase 1: %s — %d/%d resolvers alive", sv.Name, len(okAlive), len(lines)))
 	}
 
 	// Phase 2 — one light instance per server
@@ -543,7 +568,7 @@ func (m *Manager) runFunnel(only []string, cancel chan struct{}) {
 				return
 			}
 
-			up := waitPort(inst.Port, waitFor, cancel)
+			up := waitPortProgress(inst.Port, waitFor, cancel, func(elapsed time.Duration) { m.setProgress(fmt.Sprintf("phase 2: %s — waiting for tunnel (%ds)", sv.Name, int(elapsed.Seconds()))) })
 			lat := []float64{}
 			fails := 0
 			if up && !isClosed(cancel) {
