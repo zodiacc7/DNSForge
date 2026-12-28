@@ -90,7 +90,11 @@ func ListServers(profilesDir, dataDir string) []Server {
 			sv.ResolversFile = rp
 			sv.ResolversCount = len(readNonEmptyLines(rp))
 		} else {
-			sv.ResolversCount = len(readNonEmptyLines(filepath.Join(filepath.Dir(profilesDir), "resolvers.txt")))
+			rp = filepath.Join(filepath.Dir(profilesDir), "resolvers.txt")
+			if fileExists(rp) {
+				sv.ResolversFile = rp
+				sv.ResolversCount = len(readNonEmptyLines(rp))
+			}
 		}
 		sv.InsecureOpen = sv.ListenIP == "0.0.0.0" && toString2(cfg["SOCKS5_AUTH"], "false") != "true" && cfg["SOCKS5_AUTH"] != true
 		out = append(out, sv)
