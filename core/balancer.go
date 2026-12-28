@@ -2,7 +2,6 @@ package core
 
 import (
 	"encoding/binary"
-	"io"
 	"net"
 	"sort"
 	"strconv"
@@ -95,7 +94,7 @@ func (b *Balancer) pick(exclude map[string]bool) *Instance {
 	defer m.mu.Unlock()
 	var healthy []*Instance
 	for n, i := range m.instances {
-		if i.Mode == "run" && (i.Status == "online" || i.Status == "unhealthy") && !exclude[n] {
+		if i.Mode == "run" && i.Status == "online" && !exclude[n] {
 			healthy = append(healthy, i)
 		}
 	}
@@ -113,54 +112,101 @@ func (b *Balancer) handle(client net.Conn) {
 	client.SetDeadline(time.Now().Add(20 * time.Second))
 	// greeting
 	g, err := recvExact(client, 2)
-	if err != nil || g[0] != 5 {
+	if err != nil || len(g) != 2 || g[0] != 5 || g[1] == 0 {
 		return
 	}
-	nm := int(g[1])
-	methods, _ := recvExact(client, nm)
-	needAuth := b.user != "" && b.pass != ""
-	if needAuth && containsByte(methods, 2) {
-		client.Write([]byte{5, 2})
-		_, _ = recvExact(client, 2)
-		ulen, _ := recvExact(client, 1)
-		uname, _ := recvExact(client, int(ulen[0]))
-		plen, _ := recvExact(client, 1)
-		pw, _ := recvExact(client, int(plen[0]))
-		ok := string(uname) == b.user && string(pw) == b.pass
-		if ok {
-			client.Write([]byte{1, 0})
-		} else {
-			client.Write([]byte{1, 1})
+	methods, err := recvExact(client, int(g[1]))
+	if err != nil {
+		return
+	}
+	needAuth := b.user != "" || b.pass != ""
+	if needAuth {
+		if b.user == "" || b.pass == "" || !containsByte(methods, 2) {
+			_, _ = client.Write([]byte{5, 0xff})
 			return
 		}
-	} else if containsByte(methods, 0) {
-		client.Write([]byte{5, 0})
+		if _, err = client.Write([]byte{5, 2}); err != nil {
+			return
+		}
+		auth, err := recvExact(client, 2)
+		if err != nil || len(auth) != 2 || auth[0] != 1 || auth[1] == 0 {
+			return
+		}
+		ulen, err := recvExact(client, 1)
+		if err != nil || len(ulen) != 1 || ulen[0] == 0 {
+			return
+		}
+		uname, err := recvExact(client, int(ulen[0]))
+		if err != nil {
+			return
+		}
+		plen, err := recvExact(client, 1)
+		if err != nil || len(plen) != 1 || plen[0] == 0 {
+			return
+		}
+		pw, err := recvExact(client, int(plen[0]))
+		if err != nil {
+			return
+		}
+		if string(uname) != b.user || string(pw) != b.pass {
+			_, _ = client.Write([]byte{1, 1})
+			return
+		}
+		if _, err = client.Write([]byte{1, 0}); err != nil {
+			return
+		}
 	} else {
-		return
+		if !containsByte(methods, 0) {
+			_, _ = client.Write([]byte{5, 0xff})
+			return
+		}
+		if _, err = client.Write([]byte{5, 0}); err != nil {
+			return
+		}
 	}
 	// request
 	r, err := recvExact(client, 4)
-	if err != nil || r[1] != 1 {
-		client.Write([]byte{5, 7, 0, 1, 0, 0, 0, 0, 0, 0})
+	if err != nil || len(r) != 4 || r[0] != 5 || r[2] != 0 || r[1] != 1 {
+		_, _ = client.Write([]byte{5, 7, 0, 1, 0, 0, 0, 0, 0, 0})
 		return
 	}
 	var host string
 	switch r[3] {
 	case 1:
-		b4, _ := recvExact(client, 4)
+		b4, readErr := recvExact(client, 4)
+		if readErr != nil || len(b4) != 4 {
+			return
+		}
 		host = net.IP(b4).String()
 	case 3:
-		nb, _ := recvExact(client, 1)
-		hb, _ := recvExact(client, int(nb[0]))
+		nb, readErr := recvExact(client, 1)
+		if readErr != nil || len(nb) != 1 || nb[0] == 0 {
+			return
+		}
+		hb, readErr := recvExact(client, int(nb[0]))
+		if readErr != nil || len(hb) != int(nb[0]) {
+			return
+		}
 		host = string(hb)
 	case 4:
-		b16, _ := recvExact(client, 16)
+		b16, readErr := recvExact(client, 16)
+		if readErr != nil || len(b16) != 16 {
+			return
+		}
 		host = net.IP(b16).String()
 	default:
+		_, _ = client.Write([]byte{5, 8, 0, 1, 0, 0, 0, 0, 0, 0})
 		return
 	}
-	pb, _ := recvExact(client, 2)
+	pb, err := recvExact(client, 2)
+	if err != nil || len(pb) != 2 {
+		return
+	}
 	port := int(binary.BigEndian.Uint16(pb))
+	if host == "" || port == 0 {
+		_, _ = client.Write([]byte{5, 1, 0, 1, 0, 0, 0, 0, 0, 0})
+		return
+	}
 	// failover across up to 3 healthy upstreams
 	tried := map[string]bool{}
 	var upstream *Instance
@@ -222,4 +268,3 @@ func relay(a, b net.Conn, name string) {
 	<-done
 }
 
-var _ = io.EOF
