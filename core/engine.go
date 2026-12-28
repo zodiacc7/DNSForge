@@ -9,8 +9,8 @@ import (
 
 // Engine describes how to launch one tunnel client family. Binary paths are
 // user-settable; at launch, args templates with {config} {log} {resolvers}
-// placeholders are expanded (mirrors the manager design; WhiteDNS-style
-// embedding replaces only the binary lookup).
+// placeholders are expanded (mirrors the manager design; embedding the
+// engines replaces only the binary lookup).
 type Engine struct {
 	Key           string   `json:"key"`
 	Label         string   `json:"label"`

@@ -110,7 +110,10 @@ func (m *Manager) State() State {
 
 // ---------------------------------------------------------------- launch
 func (m *Manager) resolveBinary(sv *Server) string {
-	// 1) profile server.json  2) engine preset  3) engines dir env  4) ./clients
+	// 1) profile server.json binary  2) Engines setting
+	// 3) explicit override dirs (EnginesDir, DNSFORGE_ENGINES_DIR)
+	// 4) engine embedded in DNSForge.exe, extracted to the user cache
+	// 5) clients/ next to the exe or in the working dir (dev builds)
 	if sv.Binary != "" {
 		return sv.Binary
 	}
@@ -119,16 +122,24 @@ func (m *Manager) resolveBinary(sv *Server) string {
 		return e.Binary
 	}
 	name := sv.Engine + "-client-" + platformTag() + exeExt()
-	for _, base := range m.engineDirs() {
-		cand := filepath.Join(base, name)
-		if fileExists(cand) {
+	for _, base := range m.overrideEngineDirs() {
+		if cand := filepath.Join(base, name); fileExists(cand) {
+			return cand
+		}
+	}
+	if p, ok := extractEmbeddedEngine(name); ok {
+		return p
+	}
+	for _, base := range m.devEngineDirs() {
+		if cand := filepath.Join(base, name); fileExists(cand) {
 			return cand
 		}
 	}
 	return ""
 }
 
-func (m *Manager) engineDirs() []string {
+// overrideEngineDirs are user-chosen directories; they win over the embedded engines.
+func (m *Manager) overrideEngineDirs() []string {
 	out := []string{}
 	if m.EnginesDir != "" {
 		out = append(out, m.EnginesDir)
@@ -136,17 +147,22 @@ func (m *Manager) engineDirs() []string {
 	if env := os.Getenv("DNSFORGE_ENGINES_DIR"); env != "" {
 		out = append(out, env)
 	}
-	exe, err := os.Executable()
-	if err == nil {
-		out = append(out, filepath.Join(filepath.Dir(exe), "clients"), "clients")
-	}
 	return out
+}
+
+// devEngineDirs are used only when the engine is not embedded (development builds).
+func (m *Manager) devEngineDirs() []string {
+	out := []string{}
+	if exe, err := os.Executable(); err == nil {
+		out = append(out, filepath.Join(filepath.Dir(exe), "clients"))
+	}
+	return append(out, "clients")
 }
 
 func (m *Manager) launch(sv *Server, inst *Instance) bool {
 	bin := m.resolveBinary(sv)
 	if bin == "" {
-		inst.LastError = "engine binary not found (Engines section or clients/ dir)"
+		inst.LastError = "engine binary not found (not embedded in this build and no Engines setting)"
 		return false
 	}
 	runDir := filepath.Join(sv.Dir, "run")

@@ -8,7 +8,7 @@ import (
 
 // Settings + results persistence in the app data dir (Phase 0: the data dir
 // path is provided by the desktop shell; later it moves to the OS user config
-// directory, WhiteDNS-style).
+// directory).
 
 const defaultSettingsJSON = `{
   "balancer_port": 1080,

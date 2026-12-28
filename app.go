@@ -29,9 +29,6 @@ func (a *App) startup(ctx context.Context) {
 	_ = os.MkdirAll(a.dataDir, 0o755)
 	_ = os.MkdirAll(a.profilesDir, 0o755)
 	a.mgr = core.NewManager(a.profilesDir, a.dataDir)
-	if exe, err := os.Executable(); err == nil {
-		a.mgr.EnginesDir = filepath.Join(filepath.Dir(exe), "clients")
-	}
 }
 
 func (a *App) shutdown(ctx context.Context) {

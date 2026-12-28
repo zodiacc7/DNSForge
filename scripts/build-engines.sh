@@ -1,79 +1,75 @@
 #!/usr/bin/env bash
-# Build the pinned engine client binaries into clients/ (next to DNSForge.exe).
+# Build the engine clients from the vendored sources in engines/src into
+# engines/bundle/bin/. main.go embeds that directory, so the engines end up
+# inside DNSForge.exe and no engine file has to sit next to the app.
 #
 #   scripts/build-engines.sh [GOOS] [GOARCH]     default: windows amd64
 #
-# Reads engines/lock.json (needs node, git and go). Every upstream is fetched at
-# its pinned commit, built with -trimpath, and its license files are copied to
-# clients/licenses/<engine>/. Output: clients/<engine>-client-<os>-<arch>[.exe]
-# plus clients/SHA256SUMS-<os>-<arch>.txt.
+# Output: engines/bundle/bin/<engine>-client-<os>-<arch>[.exe],
+#         engines/bundle/bin/licenses/<engine>/ and SHA256SUMS-<os>-<arch>.txt.
+# The sources must match the commits in engines/lock.json (see engines/README.md).
 set -euo pipefail
 
 GOOS="${1:-windows}"
 GOARCH="${2:-amd64}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-OUT="$ROOT/clients"
-TMP="$ROOT/.engines-src"
+OUT="$ROOT/engines/bundle/bin"
 tag="$GOOS-$GOARCH"
 ext=""
 [ "$GOOS" = "windows" ] && ext=".exe"
 
 export CGO_ENABLED=0
 cd "$ROOT"
-mkdir -p "$OUT" "$TMP"
 
-for tool in node git go; do
+for tool in node go; do
   command -v "$tool" >/dev/null || { echo "missing required tool: $tool" >&2; exit 1; }
 done
 
-# lock <engine> <field>  -> value from engines/lock.json (relative path: works on Windows too)
+mkdir -p "$OUT"
+# Drop the outputs of an earlier build; .gitkeep stays.
+rm -rf "$OUT/licenses"
+find "$OUT" -maxdepth 1 -type f \( -name '*-client-*' -o -name 'SHA256SUMS-*' \) -delete
+
+# lock <engine> <field>  -> value from engines/lock.json
 lock() {
   node -e 'const l = require(require("path").resolve(process.argv[1])); const v = (l[process.argv[2]] || {})[process.argv[3]]; process.stdout.write(v === undefined ? "" : String(v));' \
     engines/lock.json "$1" "$2"
 }
 
-# fetch_source <engine> <repo> <commit> -> path of the checked-out upstream
-fetch_source() {
-  local key="$1" repo="$2" commit="$3" dir="$TMP/$1"
-  if [ ! -d "$dir/.git" ]; then
-    git init -q "$dir"
-    git -C "$dir" remote add origin "$repo"
-  fi
-  git -C "$dir" fetch -q --depth 1 origin "$commit"
-  git -C "$dir" checkout -q --force FETCH_HEAD
-  echo "$dir"
-}
-
-copy_licenses() {
-  local key="$1" src="$2" dst="$OUT/licenses/$1"
-  mkdir -p "$dst"
-  find "$src" -maxdepth 1 -type f -iname '*license*' -exec cp {} "$dst/" \;
-}
-
-build_engine() {
-  local key="$1" repo commit pkg source path dir
-  repo="$(lock "$key" repo)"
-  commit="$(lock "$key" commit)"
-  pkg="$(lock "$key" package)"
-  source="$(lock "$key" source)"
-  path="$(lock "$key" path)"
-
-  if [ -z "$commit" ] || [ "$commit" = "PIN_BEFORE_RELEASE" ]; then
+# check_pin <engine> <dir>: the vendored copy must be the commit pinned in lock.json.
+check_pin() {
+  local key="$1" dir="$2" pin have
+  pin="$(lock "$key" commit)"
+  if [ -z "$pin" ] || [ "$pin" = "PIN_BEFORE_RELEASE" ]; then
     echo "!! $key is not pinned in engines/lock.json" >&2
     exit 1
   fi
-
-  echo "==> $key @ ${commit:0:9}  ($repo)"
-  dir="$(fetch_source "$key" "$repo" "$commit")"
-  copy_licenses "$key" "$dir"
-
-  # soar: the upstream repo is only the license source; the client is our wrapper.
-  if [ "$source" = "local" ]; then
-    dir="$ROOT/$path"
+  have="$(tr -d '[:space:]' < "$dir/.upstream-commit" 2>/dev/null || true)"
+  if [ "$have" != "$pin" ]; then
+    echo "!! $key: $dir is at ${have:-unknown}, lock.json pins $pin" >&2
+    echo "   run scripts/vendor-engines.sh $key to refresh it" >&2
+    exit 1
   fi
+}
 
+build_engine() {
+  local key="$1" pkg source dir
+  pkg="$(lock "$key" package)"
+  source="$(lock "$key" source)"
+  if [ "$source" = "local" ]; then
+    dir="$ROOT/$(lock "$key" path)"
+  else
+    dir="$ROOT/engines/src/$key"
+  fi
+  check_pin "$key" "$dir"
+
+  echo "==> $key @ $(tr -d '[:space:]' < "$dir/.upstream-commit" | cut -c1-9)"
   (cd "$dir" && go build -trimpath -ldflags "-s -w" -o "$OUT/$key-client-$tag$ext" "$pkg")
-  echo "    built clients/$key-client-$tag$ext"
+
+  # License files travel with the engine: into the exe (via embed) and the ZIP.
+  mkdir -p "$OUT/licenses/$key"
+  find "$dir" -maxdepth 1 -type f -iname '*license*' -exec cp {} "$OUT/licenses/$key/" \;
+  echo "    built engines/bundle/bin/$key-client-$tag$ext"
 }
 
 for key in masterdns stormdns cottendns soar; do
@@ -83,7 +79,7 @@ done
 echo "==> checksums"
 (
   cd "$OUT"
-  sha256sum *-client-"$tag""$ext" > "SHA256SUMS-$tag.txt"
+  sha256sum ./*-client-"$tag""$ext" > "SHA256SUMS-$tag.txt"
 )
 cat "$OUT/SHA256SUMS-$tag.txt"
 echo "done: $OUT"
