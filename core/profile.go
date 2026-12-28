@@ -27,6 +27,7 @@ type Server struct {
 	EngineLabel      string   `json:"engine_label"`
 	ResolversCount   int      `json:"resolvers_count"`
 	ResolversFile    string   `json:"-"`
+	ResolverSet      string   `json:"resolver_set"`
 	InsecureOpen     bool     `json:"insecure_open_proxy"`
 }
 
@@ -34,6 +35,7 @@ type serverMeta struct {
 	Engine        string          `json:"engine"`
 	ExtraOverride json.RawMessage `json:"extra_overrides,omitempty"`
 	Method        int             `json:"method,omitempty"`
+	ResolverSet   string          `json:"resolver_set,omitempty"`
 }
 
 func MaskKey(k string) string {
@@ -80,20 +82,30 @@ func ListServers(profilesDir, dataDir string) []Server {
 			HasKey:           toString2(cfg["ENCRYPTION_KEY"], "") != "",
 			Duplication:      cfg["PACKET_DUPLICATION_COUNT"],
 			Engine:           meta.Engine,
+			ResolverSet:      meta.ResolverSet,
 		}
 		if eng, ok := engines[meta.Engine]; ok {
 			sv.EngineLabel = eng.Label
 		} else {
 			sv.EngineLabel = meta.Engine
 		}
-		if rp := filepath.Join(dir, "client_resolvers.txt"); fileExists(rp) {
-			sv.ResolversFile = rp
-			sv.ResolversCount = len(readNonEmptyLines(rp))
-		} else {
-			rp = filepath.Join(filepath.Dir(profilesDir), "resolvers.txt")
+		if meta.ResolverSet != "" {
+			rp := filepath.Join(dataDir, "resolver-sets", SafeName(meta.ResolverSet)+".txt")
 			if fileExists(rp) {
 				sv.ResolversFile = rp
 				sv.ResolversCount = len(readNonEmptyLines(rp))
+			}
+		}
+		if sv.ResolversFile == "" {
+			if rp := filepath.Join(dir, "client_resolvers.txt"); fileExists(rp) {
+				sv.ResolversFile = rp
+				sv.ResolversCount = len(readNonEmptyLines(rp))
+			} else {
+				rp = filepath.Join(filepath.Dir(profilesDir), "resolvers.txt")
+				if fileExists(rp) {
+					sv.ResolversFile = rp
+					sv.ResolversCount = len(readNonEmptyLines(rp))
+				}
 			}
 		}
 		sv.InsecureOpen = sv.ListenIP == "0.0.0.0" && toString2(cfg["SOCKS5_AUTH"], "false") != "true" && cfg["SOCKS5_AUTH"] != true
@@ -273,7 +285,7 @@ func CreateServer(profilesDir, dataDir string, p map[string]any) (bool, string) 
 	}
 	// The engine binary is deliberately NOT stored per profile: it is resolved
 	// at launch time (see Manager.engineBinary), so profiles never pin a stale path.
-	meta := serverMeta{Engine: engine, Method: method}
+	meta := serverMeta{Engine: engine, Method: method, ResolverSet: SafeName(toString2(p["resolver_set"], ""))}
 	if mb, err := json.MarshalIndent(meta, "", "  "); err == nil {
 		_ = os.WriteFile(filepath.Join(dir, "server.json"), mb, 0o644)
 	}
@@ -334,6 +346,14 @@ func UpdateServer(profilesDir, dataDir string, p map[string]any) (bool, string) 
 	}
 	if len(patch) > 0 {
 		_ = os.WriteFile(cfgPath, []byte(TOMLPatch(string(b), patch)), 0o644)
+	}
+	if raw, ok := p["resolver_set"]; ok {
+		meta := serverMeta{Engine: sv.Engine}
+		if mb, err := os.ReadFile(filepath.Join(dir, "server.json")); err == nil { _ = json.Unmarshal(mb, &meta) }
+		meta.ResolverSet = SafeName(toString2(raw, ""))
+		if mb, err := json.MarshalIndent(meta, "", "  "); err == nil {
+			_ = os.WriteFile(filepath.Join(dir, "server.json"), mb, 0o644)
+		}
 	}
 	if res, ok := p["resolvers_text"]; ok {
 		rp := filepath.Join(dir, "client_resolvers.txt")
