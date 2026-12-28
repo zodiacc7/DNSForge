@@ -4,7 +4,10 @@ All notable changes to DNSForge are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.4.0] - 2026-12-27
+
+The engine embedding shipped in the v0.3.0 pre-release, which had no changelog entry at
+the time; it is listed here too.
 
 ### Changed
 
@@ -16,14 +19,28 @@ and this project uses [Semantic Versioning](https://semver.org/).
   to sit next to the exe any more.
 - The ZIP now contains `DNSForge.exe`, `licenses/`, `LICENSE`, `THIRD_PARTY_NOTICES.md`
   and `README.md`. The `clients/` folder is gone.
-- Engine lookup order: profile binary, Engines setting, `DNSFORGE_ENGINES_DIR` or
-  `EnginesDir`, embedded engine, then `clients/` (development builds only).
-  The app no longer sets `EnginesDir` to `clients/` next to the exe.
+- Engine lookup order: the Engines setting (only while the file exists), `DNSFORGE_ENGINES_DIR`
+  or `EnginesDir`, embedded engine, then `clients/` (development builds only).
+  Profiles no longer store an engine path, so older profiles cannot pin a stale binary.
+  The Engines section shows where each engine runs from and has a button to drop a custom path.
 - `scripts/vendor-engines.sh` refreshes `engines/src` from `lock.json`. The build fails
   when a vendored tree does not match its pin.
 
 ### Fixed
 
+- "Smart test" and "Stop" did nothing in some cases. A stopped test kept running and
+  left the UI busy. Stop now cancels the test and any connection start, and the UI
+  returns to idle at once. A test that cannot start an engine now shows the reason
+  under the server.
+- "Connect multi-server" and deleting a server did nothing because the WebView does not
+  support `prompt()` and `confirm()`. The count is an input next to the button, and
+  delete asks for a second click.
+- Deleting a server with an invalid name could remove the whole profiles folder.
+- Data races: instances, the balancer state and the test results are now guarded by the
+  manager lock. `go test -race ./core/` passes; CI runs the tests without `-race`.
+- A busy balancer port is reported instead of being ignored.
+- Connecting again replaces the earlier connection instead of leaving it running.
+- Typing an engine path no longer gets wiped by the 2-second refresh.
 - `.gitignore` anchored `data/` and `profiles/` to the repo root. The unanchored `data/`
   hid CottenDNS's embedded resolver data from git.
 
@@ -95,6 +112,7 @@ First public release — **Phase 0 scaffold**.
 - Soar has no working client yet (library-only upstream).
 - No automated release CI yet (Phase 3).
 
+[0.4.0]: https://github.com/zodiacc7/DNSForge/releases/tag/v0.4.0
 [0.2.0]: https://github.com/zodiacc7/DNSForge/releases/tag/v0.2.0
 [0.1.1]: https://github.com/zodiacc7/DNSForge/releases/tag/v0.1.1
 [0.1.0]: https://github.com/zodiacc7/DNSForge/releases/tag/v0.1.0

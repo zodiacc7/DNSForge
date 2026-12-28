@@ -11,9 +11,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Version to stamp into the binary (e.g. 0.2.0)"
+        description: "Version to stamp into the binary (e.g. 0.4.0)"
         required: true
-        default: "0.2.0"
+        default: "0.4.0"
       release_tag:
         description: "Existing release tag to attach the files to (optional, e.g. v0.2.0)"
         required: false

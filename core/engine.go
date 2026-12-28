@@ -89,7 +89,7 @@ func SaveEngine(dataDir, name string, patch map[string]any) map[string]Engine {
 	if b, err := os.ReadFile(path); err == nil {
 		_ = json.Unmarshal(b, &user)
 	}
-	cur := map[string]any{"binary": enginePresets[name].Binary}
+	cur := map[string]any{}
 	if prev, ok := user[name]; ok {
 		cur = prev
 	}
@@ -97,6 +97,10 @@ func SaveEngine(dataDir, name string, patch map[string]any) map[string]Engine {
 		if v, ok := patch[k]; ok {
 			cur[k] = v
 		}
+	}
+	// An empty binary means "use the copy embedded in DNSForge": drop the override.
+	if s, _ := cur["binary"].(string); s == "" {
+		delete(cur, "binary")
 	}
 	user[name] = cur
 	_ = os.MkdirAll(dataDir, 0o755)
