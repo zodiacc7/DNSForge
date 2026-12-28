@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"dnsforge/core"
 )
@@ -38,12 +39,12 @@ func (a *App) shutdown(ctx context.Context) {
 }
 
 func userDataDir() string {
-	// engines may also live next to the exe; profiles/data always in user config
-	if cfg, err := os.UserConfigDir(); err == nil {
-		return filepath.Join(cfg, "DNSForge")
+	exe, err := os.Executable()
+	if err == nil {
+		return filepath.Join(filepath.Dir(exe), "DNSForge_Data")
 	}
-	home, _ := os.UserHomeDir()
-	return filepath.Join(home, ".dnsforge")
+	wd, _ := os.Getwd()
+	return filepath.Join(wd, "DNSForge_Data")
 }
 
 type Result struct {
@@ -120,6 +121,22 @@ func (a *App) DeleteServer(name string) Result {
 
 // GetServerDetail returns raw config fields for the edit form (key included —
 // it never leaves the machine).
+func (a *App) DeleteAllServers() Result {
+	if a.mgr != nil {
+		a.mgr.StopAll()
+	}
+	entries, err := os.ReadDir(a.profilesDir)
+	if err != nil && !os.IsNotExist(err) { return res(false, err.Error()) }
+	for _, entry := range entries {
+		if entry.IsDir() {
+			if err := os.RemoveAll(filepath.Join(a.profilesDir, entry.Name())); err != nil {
+				return res(false, err.Error())
+			}
+		}
+	}
+	return res(true, "all servers deleted")
+}
+
 func (a *App) GetServerDetail(name string) map[string]any {
 	sv := core.GetServer(a.profilesDir, a.dataDir, name)
 	if sv == nil {
@@ -205,6 +222,23 @@ func (a *App) GetLog(name string) string {
 	if len(s) > 8000 {
 		s = s[len(s)-8000:]
 	}
+	return s
+}
+
+func (a *App) GetAllLogs() string {
+	servers := core.ListServers(a.profilesDir, a.dataDir)
+	var out strings.Builder
+	for _, sv := range servers {
+		path := filepath.Join(sv.Dir, "run", "launcher.log")
+		b, err := os.ReadFile(path)
+		if err != nil || len(b) == 0 { continue }
+		out.WriteString("===== " + sv.Name + " =====\n")
+		out.Write(b)
+		out.WriteString("\n\n")
+	}
+	if out.Len() == 0 { return "" }
+	s := out.String()
+	if len(s) > 200000 { s = s[len(s)-200000:] }
 	return s
 }
 
