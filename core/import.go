@@ -76,6 +76,13 @@ func ImportShareLinks(profilesDir, dataDir, input, selectedEngine string) (bool,
 		for n:=2; fileExists(filepath.Join(profilesDir,name)); n++ { name = fmt.Sprintf("%s-%d",baseName,n) }
 		resolvers, _ := profile["resolvers"].([]any)
 		for _, r := range resolvers { v:=strings.TrimSpace(firstValue(r)); if v!="" && v!="auto" && !resolverSet[v] { resolverSet[v]=true } }
+		if len(resolverSet)>0 {
+			_ = os.MkdirAll(filepath.Dir(resolverPath),0755)
+			var all []string
+			for r := range resolverSet { all=append(all,r) }
+			sort.Strings(all)
+			_ = os.WriteFile(resolverPath,[]byte(strings.Join(all,"\n")+"\n"),0644)
+		}
 		if domain == "" || key == "" { skipped++; continue }
 		ok, _ := CreateServer(profilesDir, dataDir, map[string]any{
 			"name":name, "engine":engine, "domains":domain, "key":key, "method":method,

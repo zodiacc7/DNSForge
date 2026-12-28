@@ -11,7 +11,7 @@ const I18N = {
     multiNote:"اتصال‌های جدید بین تونل‌ها توزیع می‌شوند؛ پهنای‌باند یک اتصال واحد با هم جمع نمی‌شود.",
     soarKeyHint:"Base64 Ed25519 public key (32 bytes)",
     soarResolverHint:"Resolvers are shared globally; leave empty to use automatic discovery.",
-    resolvers:"Resolverهای مشترک", saveResolvers:"ذخیره Resolverها", resolverNote:"این فهرست برای همه کانفیگ‌ها استفاده می‌شود.",
+    resolvers:"Resolverهای مشترک", saveResolvers:"ذخیره Resolverها", resolverNote:"برای همه کانفیگ‌ها مشترک است؛ Soar به حداقل یک Resolver واقعی نیاز دارد.",
     importTitle:"واردکردن کانفیگ‌های تجمیعی", importEngine:"موتور مقصد", importBtn:"واردکردن کانفیگ‌ها",
     status:"وضعیت", mode:"حالت", balancer:"پروکسی واحد (بالانسر)", instances:"نمونه‌های فعال",
     lasttest:"آخرین تست", servers:"سرورها و نتایج", noresults:"هنوز تستی اجرا نشده — «تست هوشمند» را اجرا کن.",
@@ -34,7 +34,7 @@ const I18N = {
     multiNote:"New TCP connections are distributed across tunnels; one transfer is not bandwidth-aggregated.",
     soarKeyHint:"Base64 Ed25519 public key (32 bytes)",
     soarResolverHint:"Resolvers are shared globally; leave empty to use automatic discovery.",
-    resolvers:"Resolvers (shared)", saveResolvers:"Save resolvers", resolverNote:"Used by all profiles; empty allows automatic discovery.",
+    resolvers:"Resolvers (shared)", saveResolvers:"Save resolvers", resolverNote:"Shared by all profiles; Soar requires at least one concrete resolver.",
     importTitle:"Import aggregate configs", importEngine:"Target engine", importBtn:"Import configs",
     status:"Status", mode:"Mode", balancer:"Balancer (single port)", instances:"Running instances",
     lasttest:"Last test", servers:"Servers & results", noresults:"No test yet — run the Smart test.",
@@ -314,7 +314,7 @@ async function loadEdit(name){
   $("btn-sv-cancel").style.display="inline-block";
 }
 $("btn-resolvers-save").onclick = async ()=>{ const r=await api.saveResolvers($("global-resolvers").value); toast(r.msg||""); };
-$("btn-import").onclick = async ()=>{ const raw=$("import-links").value.trim(); if(!raw){toast(lang==="fa"?"لینک کانفیگ را وارد کن":"Paste config links first");return;} const r=await api.importProfiles(raw,$("import-engine").value); toast(r.msg||""); if(r.ok){$("import-links").value="";refresh();} };
+$("btn-import").onclick = async ()=>{ const raw=$("import-links").value.trim(); if(!raw){toast(lang==="fa"?"لینک کانفیگ را وارد کن":"Paste config links first");return;} const r=await api.importProfiles(raw,$("import-engine").value); toast(r.msg||""); if(r.ok){$("import-links").value="";$("global-resolvers").dataset.loaded="";refresh();} };
 $("btn-log").onclick = async ()=>{
   $("log-out").textContent = await api.getLog($("log-server").value) || t("noLog"); };
 
