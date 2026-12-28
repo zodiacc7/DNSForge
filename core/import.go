@@ -11,6 +11,12 @@ import (
 	"sort"
 )
 
+func firstItem(v any) any {
+	if a, ok := v.([]any); ok && len(a) > 0 { return a[0] }
+	if a, ok := v.([]string); ok && len(a) > 0 { return a[0] }
+	return v
+}
+
 func firstValue(v any) string {
 	switch x := v.(type) {
 	case string:
@@ -66,8 +72,8 @@ func ImportShareLinks(profilesDir, dataDir, input, selectedEngine string) (bool,
 		key := firstValue(server["public_key"])
 		if key == "" { key = firstValue(server["encryption_key"]) }
 		if key == "" { key = firstValue(server["key"]) }
-		methodValue := server["encryption_method"]
-		if methodValue == nil { methodValue = server["method"] }
+		methodValue := firstItem(server["encryption_method"])
+		if methodValue == nil { methodValue = firstItem(server["method"]) }
 		method := int(toInt(methodValue, 1))
 		name := SafeName(firstValue(profile["name"]))
 		if name == "" { name = SafeName(fmt.Sprintf("%s-%d", strings.ReplaceAll(domain, ".", "-"), i+1)) }
