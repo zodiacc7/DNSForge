@@ -316,7 +316,7 @@ $("btn-sv-cancel").onclick = ()=> resetForm();
 function resetForm(){
   ["sv-name","sv-domains","sv-key"].forEach(id=>$(id).value="");
   $("sv-name").disabled=false; $("sv-engine").disabled=false;
-  $("sv-method").value="1"; syncEngineForm(); $("sv-overrides").value="{}";
+  $("sv-method").value="1"; syncEngineForm(); $("sv-overrides").value="{}"; $("sv-resolver-set").value="";
   $("sv-editing").textContent=""; editing=null;
   $("btn-sv-cancel").style.display="none";
 }
