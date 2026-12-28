@@ -26,7 +26,7 @@ with automatic failover.
 | `core/` (pure Go) | ✅ compiles, 11 unit tests green — TOML engine, engine registry, profile CRUD (templates + domain/key/method injection, CottenMax override), funnel test, SOCKS5 balancer with per-connection failover, auto-restart monitor, settings/results persistence |
 | Wails shell (`main.go`, `app.go`) | ✅ compiles (`go build ./...`) |
 | Frontend (static, no build step) | ✅ bilingual fa/en, RTL/LTR, live dashboard, add/edit/delete servers, engine binaries, logs |
-| Engine embedding | 🔜 Phase 2 — `scripts/build-engines.sh` + lock file ready |
+| Engines | ✅ 4 engines pinned (`engines/lock.json`), built by CI and shipped next to the exe in the ZIP (Soar via `engines/soar-client`). Embedding into the exe: 🔜 Phase 2 |
 
 ## Build (Windows, first target)
 
@@ -52,10 +52,12 @@ to the release) and can be started manually from the Actions tab.
 ## Engine binaries
 
 ```
-scripts/build-engines.sh          # clones pinned sources, builds clients/
+scripts/build-engines.sh          # builds the pinned engines into clients/
 ```
 
-Until a release pins commits, the script uses HEAD and warns you to pin.
+Each engine is built from the commit pinned in `engines/lock.json`. See
+[engines/README.md](engines/README.md) for pins, the Soar wrapper and the
+runtime lookup order.
 
 ## Roadmap
 

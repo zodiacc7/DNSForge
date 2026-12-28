@@ -11,6 +11,7 @@ build/windows/
 # Engine binaries (built from pinned sources, see engines/README.md)
 clients/
 .engines-src/
+/engines/soar-client/soar-client*
 
 # App data / profiles (never commit user data)
 data/

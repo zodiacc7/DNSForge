@@ -24,7 +24,7 @@ Go + Wails v2 · اول ویندوز · فارسی + English<br>
 | `core/` (Go خالص) | ✅ کامپایل + ۱۱ تست سبز — موتور TOML، رجیستری موتورها، CRUD پروفایل (قالب + تزریق دامنه/کلید/متد، override ی CottenMax)، تست قیفی، بالانسر SOCKS5 با failover هر اتصال، مانیتور auto-restart، ذخیره تنظیمات/نتایج |
 | شل Wails | ✅ کامپایل (`go build ./...`) |
 | فرانت (استاتیک، بدون build) | ✅ دوزبانه fa/en، RTL/LTR، داشبورد زنده، افزودن/ویرایش/حذف سرور، باینری موتورها، لاگ‌ها |
-| embed موتورها | 🔜 فاز ۲ — اسکریپت و lock آماده است |
+| موتورها | ✅ ۴ موتور پین‌شده (`engines/lock.json`)، توسط CI ساخته و کنار exe در ZIP قرار می‌گیرند (Soar با `engines/soar-client`). embed در exe: 🔜 فاز ۲ |
 
 ## بیلد (ویندوز، هدف اول)
 
@@ -45,7 +45,7 @@ wails build -tags desktop,production
 scripts/build-engines.sh
 ```
 
-تا زمان پین‌شدن کامیت‌ها از HEAD استفاده می‌شود و هشدار پین می‌دهد.
+هر موتور از کامیت پین‌شده در `engines/lock.json` ساخته می‌شود. جزئیات در [engines/README.md](engines/README.md).
 
 ## نقشه راه
 

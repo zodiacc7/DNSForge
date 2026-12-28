@@ -9,10 +9,12 @@ projects. Their licenses travel with their binaries. This project's own code
 | MasterDNS | https://github.com/masterking32/MasterDnsVPN | MIT | tunnel engine client |
 | StormDNS | https://github.com/nullroute1970/StormDNS | MIT | tunnel engine client |
 | CottenDNS | https://github.com/TaJirax/cottenDNS | MIT | tunnel engine client (incl. CottenMax) |
-| Soar | https://github.com/getlantern/soar | Apache-2.0 | tunnel engine (library; wrapper client pending) |
+| Soar | https://github.com/getlantern/soar (v0.2.6) | Apache-2.0 | tunnel engine, used through the DNSForge wrapper `engines/soar-client` (MIT) |
 
-MIT license texts are reproduced in the binary distribution archive alongside
-each engine executable. Apache-2.0 notice text is reproduced for Soar.
+Each engine is built from the commit pinned in `engines/lock.json`. Its license
+files are copied into `clients/licenses/<engine>/` and are included in the release
+ZIP next to the executables. CottenDNS also bundles the QPACK, QUIC-go and Soar
+licenses, which are shipped with it.
 
 GUI framework: [Wails v2](https://github.com/wailsapp/wails) (MIT) — used as a
 Go module dependency, not redistributed in source form.
