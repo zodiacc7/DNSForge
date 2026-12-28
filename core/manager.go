@@ -754,30 +754,23 @@ func (m *Manager) runConnect(mode string, count int, all []Server, cancel chan s
 	if target < 1 {
 		target = 1
 	}
-	attempted := []*Instance{}
+
 	nextPort := int(toInt(s["port_base"], float64(18100)))
-	taken := map[int]bool{}
-	for _, sv := range picks {
-		if isClosed(cancel) {
-			break
-		}
-		sv := sv
-		inst := &Instance{Name: sv.Name, Mode: "run", Status: "starting", startedAt: time.Now()}
-		for taken[nextPort] {
-			nextPort++
-		}
-		inst.Port = nextPort
-		taken[nextPort] = true
+	attempted := map[string]bool{}
+	startOne := func(sv Server) (*Instance, bool) {
+		inst := &Instance{Name: sv.Name, Port: nextPort, Mode: "run", Status: "starting", startedAt: time.Now()}
+		nextPort++
+		attempted[sv.Name] = true
 		m.mu.Lock()
 		m.instances[sv.Name] = inst
-		attempted = append(attempted, inst)
-		if ok := m.launch(&sv, inst); !ok {
-			inst.Status = "dead"
-			m.mu.Unlock()
-			continue
+		ok := m.launch(&sv, inst)
+		if !ok {
+			inst.Status = "failed"
 		}
 		m.mu.Unlock()
-
+		return inst, ok
+	}
+	waitOne := func(inst *Instance) bool {
 		up := waitPort(inst.Port, waitFor, cancel)
 		m.mu.Lock()
 		switch {
@@ -789,14 +782,55 @@ func (m *Manager) runConnect(mode string, count int, all []Server, cancel chan s
 			inst.Status = "unhealthy"
 		}
 		m.mu.Unlock()
-		onlineNow := 0
-		for _, started := range attempted {
-			if started.Status == "online" {
-				onlineNow++
-			}
-		}
-		if onlineNow >= target {
+		return up
+	}
+
+	// Start the requested number of engines before waiting for any one of them.
+	started := []*Instance{}
+	for _, sv := range picks {
+		if isClosed(cancel) || len(started) >= target {
 			break
+		}
+		inst, ok := startOne(sv)
+		if ok {
+			started = append(started, inst)
+		}
+	}
+
+	var wg sync.WaitGroup
+	for _, inst := range started {
+		wg.Add(1)
+		go func(inst *Instance) {
+			defer wg.Done()
+			waitOne(inst)
+		}(inst)
+	}
+	wg.Wait()
+	if isClosed(cancel) {
+		m.mu.Lock()
+		m.stopRunLocked()
+		m.mu.Unlock()
+		return
+	}
+
+	online := 0
+	for _, inst := range started {
+		if inst.Status == "online" {
+			online++
+		}
+	}
+
+	// If a selected engine failed to start, try the next ranked candidates.
+	for _, sv := range picks {
+		if online >= target || isClosed(cancel) {
+			break
+		}
+		if attempted[sv.Name] {
+			continue
+		}
+		inst, ok := startOne(sv)
+		if ok && waitOne(inst) {
+			online++
 		}
 	}
 
@@ -806,9 +840,9 @@ func (m *Manager) runConnect(mode string, count int, all []Server, cancel chan s
 		m.stopRunLocked()
 		return
 	}
-	online := 0
-	for _, i := range attempted {
-		if i.Status == "online" {
+	online = 0
+	for _, inst := range m.instances {
+		if inst.Mode == "run" && inst.Status == "online" {
 			online++
 		}
 	}
