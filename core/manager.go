@@ -774,15 +774,19 @@ func (m *Manager) runConnect(mode string, count int, all []Server, cancel chan s
 		up := waitPort(inst.Port, waitFor, cancel)
 		m.mu.Lock()
 		switch {
-		case up:
-			inst.Status = "online"
 		case isClosed(cancel):
 			inst.Status = "stopped"
+			up = false
+		case inst.Status == "dead" || inst.Status == "failed":
+			up = false
+		case up:
+			inst.Status = "online"
 		default:
 			inst.Status = "unhealthy"
 		}
+		ready := up && inst.Status == "online"
 		m.mu.Unlock()
-		return up
+		return ready
 	}
 
 	// Start the requested number of engines before waiting for any one of them.
@@ -924,7 +928,7 @@ func (m *Manager) monitor() {
 		m.mu.Lock()
 		insts := []*Instance{}
 		for _, i := range m.instances {
-			if i.Mode == "run" {
+			if i.Mode == "run" && i.Status != "failed" {
 				insts = append(insts, i)
 			}
 		}
