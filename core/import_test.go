@@ -36,7 +36,7 @@ func TestImportCottenDNSShareLink(t *testing.T) {
 	values := TOMLParse(string(cfg))
 	if values["ENCRYPTION_KEY"] != "first-key" { t.Fatalf("key = %#v", values["ENCRYPTION_KEY"]) }
 	if int(toInt(values["DATA_ENCRYPTION_METHOD"], -1)) != 5 { t.Fatalf("method = %#v", values["DATA_ENCRYPTION_METHOD"]) }
-	resolvers, err := os.ReadFile(filepath.Join(root, "resolvers.txt"))
+	resolvers, err := os.ReadFile(filepath.Join(sv.Dir, "client_resolvers.txt"))
 	if err != nil { t.Fatal(err) }
 	if string(resolvers) != "1.1.1.1\n8.8.8.8\n" { t.Fatalf("resolvers = %q", resolvers) }
 }
