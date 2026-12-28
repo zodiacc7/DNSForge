@@ -69,6 +69,7 @@ jobs:
             V="${GITHUB_REF_NAME#v}"
           else
             V="${{ github.event.inputs.version }}"
+            if [ -z "$V" ]; then V="0.4.0"; fi
           fi
           echo "version=$V" >> "$GITHUB_OUTPUT"
           echo "Building version $V"
