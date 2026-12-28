@@ -48,7 +48,7 @@ func TestPresetArgsMatchUpstreamFlags(t *testing.T) {
 
 func TestSoarTemplateHasWrapperKeys(t *testing.T) {
 	tpl := defaultTemplates["soar"]
-	for _, k := range []string{"DOMAINS", "ENCRYPTION_KEY", "LISTEN_IP", "LISTEN_PORT"} {
+	for _, k := range []string{"DOMAINS", "ENCRYPTION_KEY", "LISTEN_IP", "LISTEN_PORT", "RESOLVERS"} {
 		if !strings.Contains(tpl, k+" =") {
 			t.Errorf("soar template missing %s", k)
 		}

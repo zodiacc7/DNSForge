@@ -8,6 +8,9 @@ let S = null, lang = "fa", editing = null, armedDel = null, armedTimer = null;
 const I18N = {
   fa: {
     test:"تست هوشمند", best:"اتصال بهترین سرور", multi:"اتصال چندسروره", stop:"قطع همه",
+    multiNote:"اتصال‌های جدید بین تونل‌ها توزیع می‌شوند؛ پهنای‌باند یک اتصال واحد با هم جمع نمی‌شود.",
+    soarKeyHint:"Base64 Ed25519 public key (32 bytes)",
+    soarResolverHint:"At least one resolver address (one per line); CIDR ranges are not supported",
     status:"وضعیت", mode:"حالت", balancer:"پروکسی واحد (بالانسر)", instances:"نمونه‌های فعال",
     lasttest:"آخرین تست", servers:"سرورها و نتایج", noresults:"هنوز تستی اجرا نشده — «تست هوشمند» را اجرا کن.",
     colServer:"سرور", colEngine:"موتور", colDomains:"دامنه‌ها", colState:"وضعیت",
@@ -26,6 +29,9 @@ const I18N = {
   },
   en: {
     test:"Smart test", best:"Connect best", multi:"Multi-server", stop:"Stop all",
+    multiNote:"New TCP connections are distributed across tunnels; one transfer is not bandwidth-aggregated.",
+    soarKeyHint:"Base64 Ed25519 public key (32 bytes)",
+    soarResolverHint:"At least one resolver address (one per line); CIDR ranges are not supported",
     status:"Status", mode:"Mode", balancer:"Balancer (single port)", instances:"Running instances",
     lasttest:"Last test", servers:"Servers & results", noresults:"No test yet — run the Smart test.",
     colServer:"Server", colEngine:"Engine", colDomains:"Domains", colState:"State",
@@ -208,6 +214,7 @@ function render(){
   if (sel.options.length !== enames.length){
     sel.innerHTML = enames.map(n=>`<option value="${n}">${S.engines[n].label||n}</option>`).join("");
   }
+  syncEngineForm();
   $("log-server").innerHTML = (S.servers||[]).map(s=>`<option value="${s.name}">${s.name}</option>`).join("");
   renderEngines(enames);
   // settings inputs
@@ -218,6 +225,14 @@ function render(){
 // Engine rows are rebuilt only when the data changes and the user is not typing
 // in one of them (a 2-second re-render used to wipe the path being edited).
 let engSig = "";
+function syncEngineForm(){
+  const isSoar = $("sv-engine").value === "soar";
+  $("sv-method").disabled = isSoar;
+  $("sv-method").title = isSoar ? "Not used by Soar" : "";
+  $("sv-key").placeholder = isSoar ? t("soarKeyHint") : "";
+  $("sv-resolvers").placeholder = isSoar ? t("soarResolverHint") : "";
+}
+
 function renderEngines(enames){
   const sig = JSON.stringify(S.engines || {}) + lang;
   if (sig === engSig) return;
@@ -255,6 +270,7 @@ $("btn-multi").onclick = async ()=>{
   const r = await api.connectMulti(n); toast(r.msg||""); };
 $("btn-stop").onclick = async ()=>{ const r = await api.stopAll(); toast(r.msg||""); };
 $("btn-lang").onclick = ()=>{ lang = lang==="fa" ? "en" : "fa"; applyLang(); render(); };
+$("sv-engine").addEventListener("change", syncEngineForm);
 
 $("btn-sv-save").onclick = async ()=>{
   const body = { name: editing || $("sv-name").value.trim(),
@@ -270,7 +286,7 @@ $("btn-sv-cancel").onclick = ()=> resetForm();
 function resetForm(){
   ["sv-name","sv-domains","sv-key","sv-resolvers"].forEach(id=>$(id).value="");
   $("sv-name").disabled=false; $("sv-engine").disabled=false;
-  $("sv-method").value="1"; $("sv-overrides").value="{}";
+  $("sv-method").value="1"; syncEngineForm(); $("sv-overrides").value="{}";
   $("sv-editing").textContent=""; editing=null;
   $("btn-sv-cancel").style.display="none";
 }
@@ -280,6 +296,7 @@ async function loadEdit(name){
   editing = name;
   $("sv-name").value=name; $("sv-name").disabled=true;
   $("sv-engine").value=d.engine; $("sv-engine").disabled=true;
+  syncEngineForm();
   $("sv-method").value=String(d.method??"1");
   $("sv-domains").value=(d.domains||[]).join(", ");
   $("sv-key").value=d.key||"";

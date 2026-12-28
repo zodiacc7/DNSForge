@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 const sample = "# comment\r\nDOMAINS = [\"a.test.com\", \"b.test.com\"]\r\nDATA_ENCRYPTION_METHOD = 1\r\nENCRYPTION_KEY = \"abc\"\r\nPACKET_DUPLICATION_COUNT = 2\r\nSOCKS5_AUTH = false\r\nMTU_TEST_TIMEOUT = 2.0\r\nLISTEN_PORT = 18001\r\n"
@@ -219,20 +220,17 @@ func TestSafeName(t *testing.T) {
 
 func TestRanking(t *testing.T) {
 	m := NewManager("", "")
+	testedAt := float64(time.Now().Unix())
 	m.results = map[string]map[string]any{
-		"fast":  {"alive": true, "loss_pct": 0.0, "median_ms": 90.0},
-		"slow":  {"alive": true, "loss_pct": 10.0, "median_ms": 300.0},
-		"dead1": {"alive": false},
-		"dead2": {"alive": false},
+		"fast":  {"alive": true, "loss_pct": 0.0, "median_ms": 90.0, "tested_at": testedAt},
+		"slow":  {"alive": true, "loss_pct": 10.0, "median_ms": 300.0, "tested_at": testedAt},
+		"dead1": {"alive": false, "tested_at": testedAt},
+		"dead2": {"alive": false, "tested_at": testedAt},
 	}
 	all := []Server{{Name: "dead1"}, {Name: "fast"}, {Name: "slow"}, {Name: "dead2"}}
-	best := m.rank(all, "best", 1)
-	if len(best) != 1 || best[0].Name != "fast" {
-		t.Fatalf("best: %#v", best)
-	}
-	multi := m.rank(all, "multi", 2)
-	if len(multi) != 2 || multi[0].Name != "fast" || multi[1].Name != "slow" {
-		t.Fatalf("multi: %#v", multi)
+	ranked := m.rank(all)
+	if len(ranked) != 4 || ranked[0].Name != "fast" || ranked[1].Name != "slow" {
+		t.Fatalf("ranked: %#v", ranked)
 	}
 }
 

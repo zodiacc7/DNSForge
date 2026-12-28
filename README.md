@@ -9,9 +9,12 @@ All engines in one app: MasterDNS · StormDNS · CottenDNS/CottenMax · Soar
 
 A desktop application in the spirit of proven DNS-tunnel clients — **written
 from scratch** — whose differentiator is **running several tunnel servers at
-once**: a bandwidth-saving 3-phase test funnel picks the best server/resolver
-pair, and a **single-port balancer** spreads your traffic across live tunnels
-with automatic failover.
+once**: a 3-phase test funnel ranks server/resolver pairs, and a **single-port
+SOCKS5 balancer** distributes new TCP connections across healthy tunnels with
+connection-establishment failover. Multi mode is connection-level load
+balancing: an existing TCP stream stays on its selected tunnel; it does not
+stripe one stream across engines or combine their bandwidth into one transfer.
+See [Engine integration](docs/ENGINE_INTEGRATION.md) for the exact contract.
 
 > Engines are vendored from their upstream sources at pinned commits
 > (`engines/lock.json`), built, and embedded into `DNSForge.exe`; all are
@@ -49,6 +52,19 @@ Linux/macOS builds follow the Wails docs (GTK/WebKitGTK dev packages on Linux).
 **CI build:** `.github/workflows/build-windows.yml` builds the engines and
 `DNSForge.exe` (with the engines embedded) on a Windows runner. It runs on every `v*` tag (the exe and `SHA256SUMS` are attached
 to the release) and can be started manually from the Actions tab.
+
+## Engine integration
+
+All engine clients are adapted to the same local SOCKS5 TCP CONNECT interface.
+The balancer currently supports SOCKS5 CONNECT, not UDP ASSOCIATE. Multi mode
+distributes separate client connections among available engine instances; it
+does not aggregate a single TCP flow. Failover is available while establishing
+a connection, not as transparent migration of an already established stream.
+
+Soar uses a DNSForge-owned wrapper around the pinned Soar library. Its server
+key must be a base64-encoded 32-byte Ed25519 public key. Engine-specific
+differences and current limitations are documented in
+[docs/ENGINE_INTEGRATION.md](docs/ENGINE_INTEGRATION.md).
 
 ## Engine binaries
 
