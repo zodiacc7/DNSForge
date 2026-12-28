@@ -10,6 +10,8 @@ const I18N = {
     test:"تست هوشمند", best:"اتصال بهترین سرور", multi:"اتصال چندسروره", stop:"قطع همه",
     multiNote:"اتصال‌های جدید بین تونل‌ها توزیع می‌شوند؛ پهنای‌باند یک اتصال واحد با هم جمع نمی‌شود.",
     soarKeyHint:"Base64 Ed25519 public key (32 bytes)",
+    soarResolverHint:"At least one resolver address (one per line); CIDR ranges are not supported",
+    soarResolverHint:"At least one resolver address (one per line); CIDR ranges are not supported",
     status:"وضعیت", mode:"حالت", balancer:"پروکسی واحد (بالانسر)", instances:"نمونه‌های فعال",
     lasttest:"آخرین تست", servers:"سرورها و نتایج", noresults:"هنوز تستی اجرا نشده — «تست هوشمند» را اجرا کن.",
     colServer:"سرور", colEngine:"موتور", colDomains:"دامنه‌ها", colState:"وضعیت",
@@ -228,6 +230,7 @@ function syncEngineForm(){
   $("sv-method").disabled = isSoar;
   $("sv-method").title = isSoar ? "Not used by Soar" : "";
   $("sv-key").placeholder = isSoar ? t("soarKeyHint") : "";
+  $("sv-resolvers").placeholder = isSoar ? t("soarResolverHint") : "";
 }
 
 function renderEngines(enames){
