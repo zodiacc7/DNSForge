@@ -51,6 +51,12 @@
   </div>
 
   <div class="card">
+    <h2 data-i="importTitle"></h2>
+    <textarea id="import-links" dir="ltr" rows="5" placeholder="soar://...&#10;cottendns://..."></textarea>
+    <div class="row" style="margin-top:8px"><span class="mut small" data-i="importEngine"></span><select id="import-engine"><option value="auto">Auto</option><option value="masterdns">MasterDNS</option><option value="stormdns">StormDNS</option><option value="cottendns">CottenDNS</option><option value="soar">Soar</option></select><button class="green" id="btn-import" data-i="importBtn"></button></div>
+  </div>
+
+  <div class="card">
     <h2><span data-i="addserver"></span> <span class="mut small" data-i="addhint"></span></h2>
     <div class="row" style="margin-bottom:8px">
       <span class="mut small" data-i="name"></span><input id="sv-name" style="width:140px">

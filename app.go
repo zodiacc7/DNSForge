@@ -171,6 +171,12 @@ func (a *App) SaveSettings(updates map[string]any) map[string]any {
 }
 
 // GetLog tails the launcher log of one server.
+func (a *App) ImportProfiles(text, engine string) Result {
+	if a.mgr == nil { return res(false, "not ready") }
+	ok, msg := core.ImportShareLinks(a.profilesDir, a.dataDir, text, engine)
+	return res(ok, msg)
+}
+
 func (a *App) GetResolvers() string {
 	if a.profilesDir == "" { return "" }
 	b, _ := os.ReadFile(filepath.Join(filepath.Dir(a.profilesDir), "resolvers.txt"))

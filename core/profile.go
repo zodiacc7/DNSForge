@@ -205,7 +205,7 @@ func CreateServer(profilesDir, dataDir string, p map[string]any) (bool, string) 
 		return false, err.Error()
 	}
 	resolverText := strings.TrimSpace(toString2(p["resolvers_text"], ""))
-	if engine == "soar" && strings.TrimSpace(resolverText) != "" && !hasConcreteResolverText(resolverText) {
+	if engine == "soar" && !hasSoarResolverSource(profilesDir, dataDir, resolverText, "") {
 		return false, "Soar requires at least one concrete resolver address; CIDR-only lists are not supported"
 	}
 	overrides := map[string]any{}
@@ -275,7 +275,7 @@ func UpdateServer(profilesDir, dataDir string, p map[string]any) (bool, string) 
 				existing = ""
 			}
 		}
-		if strings.TrimSpace(candidate) != "" && !hasConcreteResolverText(candidate) {
+		if !hasSoarResolverSource(profilesDir, dataDir, candidate, existing) {
 			return false, "Soar requires at least one concrete resolver address; CIDR-only lists are not supported"
 		}
 	}
