@@ -61,3 +61,17 @@ func TestImportSoarShareLink(t *testing.T) {
 	if sv == nil || sv.Engine != "soar" { t.Fatalf("profile = %#v", sv) }
 	if len(sv.Domains) != 1 || sv.Domains[0] != "soar.example.test" { t.Fatalf("domains = %#v", sv.Domains) }
 }
+
+
+func TestImportPlainDomainKeyPairs(t *testing.T) {
+	root := t.TempDir()
+	profiles := filepath.Join(root, "profiles")
+	data := filepath.Join(root, "data")
+	if err := os.MkdirAll(profiles, 0755); err != nil { t.Fatal(err) }
+	input := "v.whitedns1.shop\nc8328f9d541860df1637b9b3ed7b990e\n\nv.whitedns3.shop\n9d7aedcaf1f94e784a24fdfc1348a337"
+	ok, msg := ImportShareLinks(profiles, data, input, "masterdns")
+	if !ok { t.Fatalf("import failed: %s", msg) }
+	servers := ListServers(profiles, data)
+	if len(servers) != 2 { t.Fatalf("got %d servers", len(servers)) }
+	if servers[0].ResolversCount != 0 { t.Fatalf("unexpected resolvers count: %d", servers[0].ResolversCount) }
+}
