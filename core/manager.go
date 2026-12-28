@@ -55,10 +55,11 @@ type Manager struct {
 	lastTest  float64
 	instances map[string]*Instance
 	balancer  *Balancer
-	monStop     chan struct{}
-	monOnce     sync.Once
-	monStopOnce sync.Once
-	monWG       sync.WaitGroup
+	monStop    chan struct{}
+	monMu      sync.Mutex
+	monStarted bool
+	monClosing bool
+	monWG      sync.WaitGroup
 }
 
 const (
@@ -869,13 +870,7 @@ func (m *Manager) runConnect(mode string, count int, all []Server, cancel chan s
 	m.balancer = bal
 	m.mode = mode
 	m.detail = fmt.Sprintf("%d instance(s) up — balancer on %s:%d", online, bind, bport)
-	m.monOnce.Do(func() {
-		m.monWG.Add(1)
-		go func() {
-			defer m.monWG.Done()
-			m.monitor()
-		}()
-	})
+	m.startMonitor()
 }
 
 // rank orders servers by cached results (alive first, low loss, low latency).
@@ -1024,9 +1019,28 @@ func (m *Manager) restartInstance(name string, old *Instance) {
 	}
 }
 
+func (m *Manager) startMonitor() {
+	m.monMu.Lock()
+	defer m.monMu.Unlock()
+	if m.monClosing || m.monStarted {
+		return
+	}
+	m.monStarted = true
+	m.monWG.Add(1)
+	go func() {
+		defer m.monWG.Done()
+		m.monitor()
+	}()
+}
+
 // Shutdown stops everything (called on app exit).
 func (m *Manager) Shutdown() {
-	m.monStopOnce.Do(func() { close(m.monStop) })
+	m.monMu.Lock()
+	if !m.monClosing {
+		m.monClosing = true
+		close(m.monStop)
+	}
+	m.monMu.Unlock()
 	m.StopAll()
 	m.monWG.Wait()
 }
