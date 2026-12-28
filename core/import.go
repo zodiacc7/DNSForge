@@ -75,7 +75,10 @@ func parseDomainGroup(s string) []string {
 }
 
 func parseCodingMethod(s string) (int, bool) {
-	v := strings.ToLower(strings.TrimSpace(s))
+	v := strings.TrimSpace(s)
+	if i := strings.LastIndex(v, ":"); i >= 0 { v = strings.TrimSpace(v[i+1:]) }
+	v = strings.Trim(strings.TrimSpace(v), "\\\"' ,{}")
+	v = strings.ToLower(v)
 	switch v {
 	case "0", "none":
 		return 0, true
