@@ -2,7 +2,6 @@ package core
 
 import (
 	"encoding/binary"
-	"io"
 	"net"
 	"sort"
 	"strconv"
@@ -272,11 +271,29 @@ func containsByte(b []byte, c byte) bool {
 
 func relay(a, b net.Conn, name string) {
 	done := make(chan struct{}, 2)
-	pump := func(src, dst net.Conn) {
-		_, _ = io.Copy(dst, src)
-		if cw, ok := dst.(interface{ CloseWrite() error }); ok { _ = cw.CloseWrite() }
-		done <- struct{}{}
+	var deadlineMu sync.Mutex
+	touch := func() {
+		deadlineMu.Lock()
+		deadline := time.Now().Add(2 * time.Minute)
+		_ = a.SetDeadline(deadline)
+		_ = b.SetDeadline(deadline)
+		deadlineMu.Unlock()
 	}
+	pump := func(src, dst net.Conn) {
+		defer func() { done <- struct{}{} }()
+		buf := make([]byte, 32*1024)
+		for {
+			n, err := src.Read(buf)
+			if n > 0 {
+				touch()
+				if _, werr := dst.Write(buf[:n]); werr != nil { break }
+			}
+			if err != nil { break }
+		}
+		if cw, ok := dst.(interface{ CloseWrite() error }); ok { _ = cw.CloseWrite() }
+	}
+	_ = a.SetDeadline(time.Now().Add(2 * time.Minute))
+	_ = b.SetDeadline(time.Now().Add(2 * time.Minute))
 	go pump(a, b)
 	go pump(b, a)
 	<-done
