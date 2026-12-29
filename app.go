@@ -117,9 +117,9 @@ func (a *App) UpdateServer(p map[string]any) Result {
 }
 
 func (a *App) DeleteServer(name string) Result {
-	if a.mgr != nil {
-		a.mgr.StopInstance(name)
-	}
+	if a.mgr == nil { return res(false, a.startupErr) }
+	if !a.mgr.BeginDeleteServer(name) { return res(false, "stop Smart Test or connection before deleting a server") }
+	defer a.mgr.EndDelete()
 	ok, msg := core.DeleteServer(a.profilesDir, name)
 	return res(ok, msg)
 }
@@ -127,9 +127,9 @@ func (a *App) DeleteServer(name string) Result {
 // GetServerDetail returns raw config fields for the edit form (key included —
 // it never leaves the machine).
 func (a *App) DeleteAllServers() Result {
-	if a.mgr != nil {
-		a.mgr.StopAll()
-	}
+	if a.mgr == nil { return res(false, a.startupErr) }
+	a.mgr.BeginDeleteAll()
+	defer a.mgr.EndDelete()
 	entries, err := os.ReadDir(a.profilesDir)
 	if err != nil && !os.IsNotExist(err) { return res(false, err.Error()) }
 	for _, entry := range entries {
