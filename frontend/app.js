@@ -3,7 +3,7 @@
 "use strict";
 
 const $ = id => document.getElementById(id);
-let S = null, lang = "fa", editing = null, armedDel = null, armedTimer = null, resolverSets = [], deleteAllArmed = false;
+let S = null, lang = "fa", editing = null, resolverSets = [], deleteAllArmed = false, pendingDelete = null;
 let serverTableSig = "", logOptionsSig = "", refreshBusy = false;
 
 const I18N = {
@@ -26,7 +26,7 @@ const I18N = {
     engines:"موتورها و باینری‌ها", logs:"لاگ سرور", show:"نمایش",
     modes:{idle:"خاموش",testing:"در حال تست",connecting:"در حال اتصال",best:"بهترین سرور",multi:"چندسروره"},
     srcCustom:"مسیر دستی", srcEmbedded:"داخل برنامه", srcDev:"clients/ (توسعه)", srcMissing:"پیدا نشد",
-    staleCustom:"⚠️ مسیر دستی ذخیره‌شده وجود ندارد؛ نسخه داخل برنامه استفاده می‌شود", staleResult:"نتیجه قدیمی", logButton:"لاگ", editButton:"ویرایش", deleteButton:"حذف", saveButton:"ذخیره", browseButton:"انتخاب فایل", noKey:"بدون کلید", notUsedSoar:"برای Soar استفاده نمی‌شود",
+    staleCustom:"⚠️ مسیر دستی ذخیره‌شده وجود ندارد؛ نسخه داخل برنامه استفاده می‌شود", staleResult:"نتیجه قدیمی", logButton:"لاگ", editButton:"ویرایش", deleteButton:"حذف", deleteConfirmTitle:"حذف سرور", cancelDelete:"انصراف", confirmDelete:"حذف قطعی", saveButton:"ذخیره", browseButton:"انتخاب فایل", noKey:"بدون کلید", notUsedSoar:"برای Soar استفاده نمی‌شود",
     resetEngine:"بازگشت به نسخه داخل برنامه", sureDel:"مطمئنی؟", reasonLbl:"علت:",
     openProxy:"⚠️ سرور با 0.0.0.0 و بدون احراز هویت — پروکسی باز روی شبکه!",
     delQ:"سرور حذف شود؟", multiQ:"چند سرور فعال شود؟", saved:"ذخیره شد",
@@ -51,7 +51,7 @@ const I18N = {
     engines:"Engines & binaries", logs:"Server log", show:"Show",
     modes:{idle:"Idle",testing:"Testing",connecting:"Connecting",best:"Best server",multi:"Multi-server"},
     srcCustom:"custom path", srcEmbedded:"built into DNSForge", srcDev:"clients/ (dev)", srcMissing:"not found",
-    staleCustom:"⚠️ the saved custom path does not exist; the built-in copy is used", staleResult:"stale result", logButton:"log", editButton:"edit", deleteButton:"delete", saveButton:"save", browseButton:"Browse", noKey:"no key", notUsedSoar:"Not used by Soar",
+    staleCustom:"⚠️ the saved custom path does not exist; the built-in copy is used", staleResult:"stale result", logButton:"log", editButton:"edit", deleteButton:"delete", deleteConfirmTitle:"Delete server", cancelDelete:"Cancel", confirmDelete:"Delete permanently", saveButton:"save", browseButton:"Browse", noKey:"no key", notUsedSoar:"Not used by Soar",
     resetEngine:"use built-in copy", sureDel:"Sure?", reasonLbl:"Reason:",
     openProxy:"⚠️ Server with 0.0.0.0 and no auth — open proxy on your LAN!",
     delQ:"Delete this server?", multiQ:"How many servers?", saved:"Saved",
@@ -380,6 +380,20 @@ async function loadEdit(name){
   $("sv-editing").textContent=name;
   $("btn-sv-cancel").style.display="inline-block";
 }
+$("btn-delete-cancel").onclick=()=>{
+  pendingDelete=null;
+  $("delete-modal").style.display="none";
+};
+$("btn-delete-confirm").onclick=async()=>{
+  if(!pendingDelete)return;
+  const name=pendingDelete;
+  pendingDelete=null;
+  $("delete-modal").style.display="none";
+  const r=await api.deleteServer(name);
+  toast(r.msg||"");
+  serverTableSig="";
+  refresh();
+};
 $("btn-resolvers-save").onclick = async ()=>{ const r=await api.saveResolvers($("global-resolvers").value); toast(r.msg||""); };
 $("btn-import").onclick = async ()=>{ const raw=$("import-links").value.trim(); if(!raw){toast(lang==="fa"?"لینک کانفیگ را وارد کن":"Paste config links first");return;} const r=await api.importProfiles(raw,$("import-engine").value); toast(r.msg||""); if(r.ok){$("import-links").value="";$("global-resolvers").dataset.loaded="";refresh();} };
 $("btn-log").onclick = async ()=>{
@@ -428,14 +442,11 @@ document.addEventListener("click", async e=>{
   if (d.log){ $("log-out").textContent = await api.getLog(d.log) || t("noLog"); }
   if (d.edit){ loadEdit(d.edit); }
   if (d.del){
-    // two clicks: first arms the button, second (within 4 s) deletes
-    if (armedDel !== d.del){
-      armedDel = d.del; clearTimeout(armedTimer);
-      armedTimer = setTimeout(()=>{ armedDel = null; render(); }, 4000);
-      render(); return;
-    }
-    armedDel = null; clearTimeout(armedTimer);
-    const r = await api.deleteServer(d.del); toast(r.msg||""); refresh(); return;
+    pendingDelete = d.del;
+    $("delete-modal-name").textContent = d.del;
+    $("delete-modal").style.display = "grid";
+    $("btn-delete-confirm").focus();
+    return;
   }
   if (d.binbrowse){
     const r = await api.selectEngineBinary(d.binbrowse);
