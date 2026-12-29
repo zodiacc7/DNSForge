@@ -2,164 +2,75 @@ package core
 
 import (
 	"fmt"
+	"math"
 	"regexp"
 	"sort"
-	"strconv"
 	"strings"
+
+	toml "github.com/pelletier/go-toml/v2"
 )
 
 var tomlKeyRe = regexp.MustCompile("^[A-Za-z0-9_]+$")
-var tomlArrayRe = regexp.MustCompile("\"(?:\\\\.|[^\"\\\\])*\"")
 
-func splitTOMLComment(s string) (string, string) {
-	quoted, escaped := false, false
-	for i := 0; i < len(s); i++ {
-		ch := s[i]
-		if escaped {
-			escaped = false
-			continue
+func normalizeTOMLValue(value any) any {
+	switch v := value.(type) {
+	case []any:
+		allStrings := true
+		for i := range v {
+			v[i] = normalizeTOMLValue(v[i])
+			if _, ok := v[i].(string); !ok { allStrings = false }
 		}
-		if ch == '\\' && quoted {
-			escaped = true
-			continue
+		if allStrings {
+			out := make([]string, len(v))
+			for i := range v { out[i] = v[i].(string) }
+			return out
 		}
-		if ch == '"' {
-			quoted = !quoted
-			continue
-		}
-		if ch == '#' && !quoted {
-			j := i
-			for j > 0 && (s[j-1] == ' ' || s[j-1] == '\t') {
-				j--
-			}
-			return s[:j], s[j:]
-		}
+		return v
+	case map[string]any:
+		for key, item := range v { v[key] = normalizeTOMLValue(item) }
+		return v
+	default:
+		return value
 	}
-	return s, ""
 }
 
-func unquotedIndex(s string, target byte) int {
-	quoted, escaped := false, false
-	for i := 0; i < len(s); i++ {
-		ch := s[i]
-		if escaped {
-			escaped = false
-			continue
-		}
-		if ch == '\\' && quoted {
-			escaped = true
-			continue
-		}
-		if ch == '"' {
-			quoted = !quoted
-			continue
-		}
-		if ch == target && !quoted {
-			return i
-		}
+func TOMLParseChecked(text string) (map[string]any, error) {
+	out := map[string]any{}
+	if err := toml.Unmarshal([]byte(text), &out); err != nil {
+		return nil, fmt.Errorf("parse TOML: %w", err)
 	}
-	return -1
-}
-
-func parseTOMLScalar(raw string) any {
-	raw = strings.TrimSpace(raw)
-	if raw == "" {
-		return ""
-	}
-	if strings.HasPrefix(raw, "[") {
-		items := tomlArrayRe.FindAllString(raw, -1)
-		vals := make([]string, 0, len(items))
-		for _, item := range items {
-			if value, err := strconv.Unquote(item); err == nil {
-				vals = append(vals, value)
-			}
-		}
-		return vals
-	}
-	if strings.HasPrefix(raw, "\"") && strings.HasSuffix(raw, "\"") {
-		if value, err := strconv.Unquote(raw); err == nil {
-			return value
-		}
-		return raw[1:len(raw)-1]
-	}
-	if raw == "true" || raw == "false" {
-		return raw == "true"
-	}
-	if i, err := strconv.ParseInt(raw, 10, 64); err == nil {
-		return i
-	}
-	if f, err := strconv.ParseFloat(raw, 64); err == nil {
-		return f
-	}
-	return raw
+	for key, value := range out { out[key] = normalizeTOMLValue(value) }
+	return out, nil
 }
 
 func TOMLParse(text string) map[string]any {
-	out := map[string]any{}
-	lines := strings.Split(strings.ReplaceAll(text, "\r", ""), "\n")
-	for i := 0; i < len(lines); i++ {
-		line := strings.TrimSpace(lines[i])
-		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, "[") {
-			continue
-		}
-		eq := unquotedIndex(line, '=')
-		if eq < 1 {
-			continue
-		}
-		key := strings.TrimSpace(line[:eq])
-		if !tomlKeyRe.MatchString(key) {
-			continue
-		}
-		raw, _ := splitTOMLComment(strings.TrimSpace(line[eq+1:]))
-		if strings.HasPrefix(raw, "[") && !strings.Contains(raw, "]") {
-			for i+1 < len(lines) {
-				i++
-				next, _ := splitTOMLComment(strings.TrimSpace(lines[i]))
-				raw += " " + next
-				if strings.Contains(next, "]") {
-					break
-				}
-			}
-		}
-		out[key] = parseTOMLScalar(raw)
-	}
+	out, err := TOMLParseChecked(text)
+	if err != nil { return map[string]any{} }
 	return out
 }
 
-func TOMLValue(v any) string {
-	switch t := v.(type) {
-	case bool:
-		if t { return "true" }
-		return "false"
-	case string:
-		return strconv.Quote(t)
-	case []string:
-		parts := make([]string, len(t))
-		for i, s := range t { parts[i] = strconv.Quote(s) }
-		return "[" + strings.Join(parts, ", ") + "]"
-	case []any:
-		parts := make([]string, len(t))
-		for i, s := range t { parts[i] = TOMLValue(s) }
-		return "[" + strings.Join(parts, ", ") + "]"
-	case int:
-		return strconv.Itoa(t)
-	case int64:
-		return strconv.FormatInt(t, 10)
-	case float64:
-		return strconv.FormatFloat(t, 'f', -1, 64)
-	default:
-		return fmt.Sprintf("%v", v)
-	}
+func TOMLValue(value any) string {
+	data, err := toml.Marshal(map[string]any{"value": value})
+	if err != nil { return "" }
+	_, encoded, ok := strings.Cut(string(data), "=")
+	if !ok { return "" }
+	return strings.TrimSpace(encoded)
 }
 
-func validTOMLValue(v any) bool {
-	switch t := v.(type) {
-	case string, bool, int, int64, float64, []string:
+func validTOMLValue(value any) bool {
+	switch v := value.(type) {
+	case string, bool, int, int64:
+		return true
+	case float64:
+		return !math.IsNaN(v) && !math.IsInf(v, 0)
+	case []string:
 		return true
 	case []any:
-		for _, item := range t {
-			switch item.(type) {
-			case string, bool, int, int64, float64:
+		for _, item := range v {
+			switch x := item.(type) {
+			case string, bool, int, int64:
+			case float64:
+				if math.IsNaN(x) || math.IsInf(x, 0) { return false }
 			default:
 				return false
 			}
@@ -172,54 +83,121 @@ func validTOMLValue(v any) bool {
 
 func validateTOMLOverrides(overrides map[string]any) error {
 	for key, value := range overrides {
-		if !tomlKeyRe.MatchString(key) {
-			return fmt.Errorf("invalid TOML key: %s", key)
-		}
-		if !validTOMLValue(value) {
-			return fmt.Errorf("unsupported TOML value for key: %s", key)
-		}
+		if !tomlKeyRe.MatchString(key) { return fmt.Errorf("invalid TOML key: %s", key) }
+		if !validTOMLValue(value) { return fmt.Errorf("unsupported TOML value for key: %s", key) }
 	}
 	return nil
 }
 
-func TOMLPatch(text string, overrides map[string]any) string {
-	used := map[string]bool{}
+func splitTOMLComment(line string) (string, string) {
+	quoted, escaped := false, false
+	for i := 0; i < len(line); i++ {
+		ch := line[i]
+		if escaped { escaped = false; continue }
+		if ch == '\\' && quoted { escaped = true; continue }
+		if ch == '"' { quoted = !quoted; continue }
+		if ch == '#' && !quoted {
+			j := i
+			for j > 0 && (line[j-1] == ' ' || line[j-1] == '\t') { j-- }
+			return line[:j], line[j:]
+		}
+	}
+	return line, ""
+}
+
+func unquotedIndex(line string, target byte) int {
+	quoted, escaped := false, false
+	for i := 0; i < len(line); i++ {
+		ch := line[i]
+		if escaped { escaped = false; continue }
+		if ch == '\\' && quoted { escaped = true; continue }
+		if ch == '"' { quoted = !quoted; continue }
+		if ch == target && !quoted { return i }
+	}
+	return -1
+}
+
+func tomlArrayComplete(value string) bool {
+	depth, quoted, escaped := 0, false, false
+	started := false
+	for i := 0; i < len(value); i++ {
+		ch := value[i]
+		if quoted {
+			if escaped { escaped = false; continue }
+			if ch == '\\' { escaped = true; continue }
+			if ch == '"' { quoted = false }
+			continue
+		}
+		switch ch {
+		case '"': quoted = true
+		case '[': depth++; started = true
+		case ']':
+			depth--
+			if started && depth == 0 { return true }
+		}
+	}
+	return started && depth == 0
+}
+
+func TOMLPatchChecked(text string, overrides map[string]any) (string, error) {
+	if err := validateTOMLOverrides(overrides); err != nil { return "", err }
+	if _, err := TOMLParseChecked(text); err != nil { return "", err }
 	lines := strings.Split(strings.ReplaceAll(text, "\r", ""), "\n")
-	for i, line := range lines {
-		trimmed := strings.TrimLeft(line, " \t")
-		if trimmed == "" || strings.HasPrefix(trimmed, "#") || strings.HasPrefix(trimmed, "[") {
-			continue
-		}
+	used := map[string]bool{}
+	inTable := false
+	for i := 0; i < len(lines); i++ {
+		trimmed := strings.TrimLeft(lines[i], " \t")
+		if trimmed == "" || strings.HasPrefix(trimmed, "#") { continue }
+		if strings.HasPrefix(trimmed, "[") { inTable = true; continue }
+		if inTable { continue }
 		eq := unquotedIndex(trimmed, '=')
-		if eq < 1 {
-			continue
-		}
+		if eq < 1 { continue }
 		key := strings.TrimSpace(trimmed[:eq])
-		if !tomlKeyRe.MatchString(key) {
-			continue
+		if !tomlKeyRe.MatchString(key) { continue }
+		value, ok := overrides[key]
+		if !ok { continue }
+		raw, comment := splitTOMLComment(trimmed[eq+1:])
+		endLine := i
+		if strings.HasPrefix(strings.TrimSpace(raw), "[") && !tomlArrayComplete(raw) {
+			for j := i + 1; j < len(lines); j++ {
+				next, nextComment := splitTOMLComment(lines[j])
+				raw += " " + strings.TrimSpace(next)
+				endLine = j
+				if nextComment != "" && tomlArrayComplete(raw) && comment == "" { comment = nextComment }
+				if tomlArrayComplete(raw) { break }
+			}
 		}
-		if value, ok := overrides[key]; ok {
-			_, comment := splitTOMLComment(trimmed[eq+1:])
-			after := trimmed[eq+1:]
-			spacesAfterEq := after[:len(after)-len(strings.TrimLeft(after, " \\t"))]
-			sep := trimmed[len(key):eq+1] + spacesAfterEq
-			indent := line[:len(line)-len(trimmed)]
-			lines[i] = indent + key + sep + TOMLValue(value) + comment
-			used[key] = true
+		after := trimmed[eq+1:]
+		spacesAfterEq := after[:len(after)-len(strings.TrimLeft(after, " \t"))]
+		sep := trimmed[len(key):eq+1] + spacesAfterEq
+		indent := lines[i][:len(lines[i])-len(trimmed)]
+		lines[i] = indent + key + sep + TOMLValue(value) + comment
+		if endLine > i {
+			lines = append(lines[:i+1], lines[endLine+1:]...)
 		}
+		used[key] = true
 	}
 	missing := make([]string, 0)
-	for key := range overrides {
-		if !used[key] { missing = append(missing, key) }
-	}
+	for key := range overrides { if !used[key] { missing = append(missing, key) } }
 	sort.Strings(missing)
 	if len(missing) > 0 {
-		out := strings.TrimRight(strings.Join(lines, "\n"), "\r\n")
-		out += "\n\n# --- added by DNSForge ---\n"
-		for _, key := range missing {
-			out += key + " = " + TOMLValue(overrides[key]) + "\n"
+		insertAt := len(lines)
+		for i, line := range lines {
+			if strings.HasPrefix(strings.TrimSpace(line), "[") { insertAt = i; break }
 		}
-		return out
+		added := []string{"", "# --- added by DNSForge ---"}
+		for _, key := range missing { added = append(added, key+" = "+TOMLValue(overrides[key])) }
+		lines = append(lines[:insertAt], append(added, lines[insertAt:]...)...)
 	}
-	return strings.Join(lines, "\n")
+	patched := strings.Join(lines, "\n")
+	if _, err := TOMLParseChecked(patched); err != nil {
+		return "", fmt.Errorf("validate patched TOML: %w", err)
+	}
+	return patched, nil
+}
+
+func TOMLPatch(text string, overrides map[string]any) string {
+	patched, err := TOMLPatchChecked(text, overrides)
+	if err != nil { return text }
+	return patched
 }
