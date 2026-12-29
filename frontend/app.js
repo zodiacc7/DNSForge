@@ -275,7 +275,7 @@ function render(){
     tr.innerHTML = `
       <td><b>${esc(sv.name)}</b>${sv.has_key?"":` <span class="badge b-bad">${esc(t("noKey"))}</span>`}</td>
       <td><span class="badge b-mut">${esc(sv.engine_label||sv.engine)}</span></td>
-      <td class="mut small" style="white-space:normal">${(sv.domains||[]).map(esc).join("<br>")||"—"}</td>
+      <td class="mut small" style="white-space:normal">${(sv.domains||[]).map(esc).join("<br>")||"—"}${sv.resolver_set_missing?`<div><span class="badge b-warn">${esc(t("missingResolverSet"))}</span></div>`:""}</td>
       <td>${state}${run}</td>
       <td>${fmtMs(r.median_ms ?? inst?.median_ms)}</td>
       <td>${r.loss_pct!=null?r.loss_pct+"%":"—"}</td>
