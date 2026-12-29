@@ -458,8 +458,10 @@ func (m *Manager) StopInstance(name string) {
 
 func (m *Manager) BeginDeleteServer(name string) bool {
 	m.mu.Lock()
-	defer m.mu.Unlock()
-	if m.busy || m.deleting || m.closing || m.stopping { return false }
+	if m.busy || m.deleting || m.closing || m.stopping {
+		m.mu.Unlock()
+		return false
+	}
 	m.deleting = true
 	m.stopInstance(name)
 	m.mu.Unlock()
