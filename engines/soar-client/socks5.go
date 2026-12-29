@@ -3,8 +3,8 @@ package main
 import (
 	"context"
 	"encoding/binary"
-	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"sync"
@@ -174,4 +174,11 @@ func relay(a, b net.Conn) {
 	wg.Wait()
 	_ = a.Close()
 	_ = b.Close()
+}
+
+func contains(values []byte, value byte) bool {
+	for _, item := range values {
+		if item == value { return true }
+	}
+	return false
 }
