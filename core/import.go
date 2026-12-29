@@ -107,7 +107,11 @@ func parsePlainPairs(input string) ([]plainConfig, int) {
 		i++
 		if i >= len(lines) { break }
 		key := strings.TrimSpace(lines[i])
-		if key == "" || parseDomainGroup(key) != nil { continue }
+		if parseDomainGroup(key) != nil { continue }
+		if len(key) != 32 {
+			i++
+			continue
+		}
 		i++
 		method := 1
 		if i < len(lines) {
