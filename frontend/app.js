@@ -72,6 +72,7 @@ const bridge = App ? {
   deleteServer: n => App.DeleteServer(n),
   serverDetail: n => App.GetServerDetail(n),
   saveEngine: (e,b) => App.SaveEngineBinary(e,b),
+  selectEngineBinary: e => App.SelectEngineBinary(e),
   getTemplate: e => App.GetTemplate(e),
   saveTemplate: (e,t) => App.SaveTemplate(e,t),
   saveSettings: s => App.SaveSettings(s),
@@ -128,6 +129,7 @@ const api = bridge ? bridge : {
   async deleteServer(){ return {ok:true}; },
   async serverDetail(){ return {error:"preview"}; },
   async saveEngine(){ return {ok:true}; },
+  async selectEngineBinary(){ return {ok:false,error:"Native file picker is available in the desktop app"}; },
   async saveSettings(){ return {ok:true}; },
   async getLog(){ return "(preview) no log"; },
   async getResolvers(){ return ""; },
@@ -304,6 +306,7 @@ function renderEngines(enames){
       <span class="badge b-mut">${esc(srcLabel[e.source] || e.source || "")}</span>
       <input dir="ltr" style="width:300px" data-bin="${esc(n)}" value="${esc(e.binary||"")}"
         placeholder="(${esc(t("srcEmbedded"))})">
+      <button class="small" data-binbrowse="${esc(n)}">${lang==="fa"?"انتخاب فایل":"Browse"}</button>
       <button class="small" data-binsave="${esc(n)}">${lang==="fa"?"ذخیره":"save"}</button>
       <button class="small" data-binreset="${esc(n)}" title="${esc(t("resetEngine"))}">↺</button>
       <span class="mut small">${esc(e.note||"")}</span>${warn}`;
@@ -430,6 +433,11 @@ document.addEventListener("click", async e=>{
     }
     armedDel = null; clearTimeout(armedTimer);
     const r = await api.deleteServer(d.del); toast(r.msg||""); refresh(); return;
+  }
+  if (d.binbrowse){
+    const r = await api.selectEngineBinary(d.binbrowse);
+    if (!r?.ok) { if (!r?.cancelled) toast(r?.error || "Could not select executable"); return; }
+    engSig = ""; toast(t("saved")); refresh(); return;
   }
   if (d.binsave){
     const inp = [...document.querySelectorAll("input[data-bin]")].find(i => i.dataset.bin === d.binsave);
