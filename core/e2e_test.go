@@ -1,6 +1,7 @@
 package core
 
 import (
+	"encoding/json"
 	"fmt"
 	"net"
 	"os"
@@ -73,6 +74,32 @@ func newFakeProfiles(t *testing.T, names ...string) (profiles, data, bin string)
 	return
 }
 
+// dumpOnFailure attaches the manager state and each server's launcher log to a
+// failing test, so a platform-only failure can be diagnosed from CI output.
+// Cleanups run last-in first-out: register the stop before calling this so the
+// dump runs while the state is still populated, then the engines are stopped.
+func dumpOnFailure(t *testing.T, m *Manager, profiles string, servers ...string) {
+	t.Helper()
+	t.Cleanup(func() {
+		if !t.Failed() {
+			return
+		}
+		b, _ := json.MarshalIndent(m.State(), "", "  ")
+		t.Logf("manager state:\n%s", b)
+		for _, n := range servers {
+			lg, err := os.ReadFile(filepath.Join(profiles, n, "run", "launcher.log"))
+			if err != nil {
+				t.Logf("%s launcher.log: %v", n, err)
+				continue
+			}
+			if len(lg) > 4000 {
+				lg = lg[len(lg)-4000:]
+			}
+			t.Logf("%s launcher.log tail:\n%s", n, lg)
+		}
+	})
+}
+
 // The smart test, connect, balancer traffic, reconnect and stop, end to end.
 func TestEndToEndTestConnectStop(t *testing.T) {
 	if testing.Short() {
@@ -90,6 +117,8 @@ func TestEndToEndTestConnectStop(t *testing.T) {
 	}
 
 	m := NewManager(profiles, data)
+	t.Cleanup(func() { m.StopAll() })
+	dumpOnFailure(t, m, profiles, "s1", "s2")
 	if ok, msg := m.StartTest(nil); !ok {
 		t.Fatal(msg)
 	}
