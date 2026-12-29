@@ -2,6 +2,7 @@ package core
 
 import (
 	"net"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -183,5 +184,24 @@ func TestStopAllWaitsForOperationsAndBlocksNewStarts(t *testing.T) {
 	}
 	if state := m.State(); state.Busy || state.Mode != "idle" {
 		t.Fatalf("state after StopAll = busy:%v mode:%s", state.Busy, state.Mode)
+	}
+}
+
+func TestSettingsPersistPasswordOutsidePlaintextField(t *testing.T) {
+	data := filepath.Join(t.TempDir(), "data")
+	_, err := SaveSettingsChecked(data, map[string]any{
+		"socks_user": "dnsforge",
+		"socks_pass": "test-secret-value",
+	})
+	if err != nil { t.Fatal(err) }
+	raw, err := os.ReadFile(filepath.Join(data, "settings.json"))
+	if err != nil { t.Fatal(err) }
+	if strings.Contains(string(raw), `"socks_pass":`) {
+		t.Fatal("password was written to the plaintext settings field")
+	}
+	settings, err := LoadSettingsChecked(data)
+	if err != nil { t.Fatal(err) }
+	if settings["socks_pass"] != "test-secret-value" {
+		t.Fatalf("password round trip = %#v", settings["socks_pass"])
 	}
 }
