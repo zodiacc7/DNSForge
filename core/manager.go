@@ -73,18 +73,20 @@ const (
 )
 
 func NewManager(profilesDir, dataDir string) *Manager {
-	results := LoadResults(dataDir)
+	results, resultsErr := LoadResultsChecked(dataDir)
 	lastTest := float64(0)
 	for _, result := range results {
 		if ts, ok := result["tested_at"].(float64); ok && ts > lastTest { lastTest = ts }
 	}
-	return &Manager{
+	manager := &Manager{
 		Profiles: profilesDir, Data: dataDir,
 		mode: "idle", results: results, lastTest: lastTest,
 		instances: map[string]*Instance{},
 		cancel:    make(chan struct{}),
 		monStop:   make(chan struct{}),
 	}
+	if resultsErr != nil { manager.detail = "results load failed: " + resultsErr.Error() }
+	return manager
 }
 
 // ---------------------------------------------------------------- state
