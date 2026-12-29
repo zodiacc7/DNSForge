@@ -162,7 +162,8 @@ func (a *App) GetServerDetail(name string) map[string]any {
 	}
 	raw, err := os.ReadFile(sv.ConfigPath)
 	if err != nil { return map[string]any{"error": err.Error()} }
-	cfg := core.TOMLParse(string(raw))
+	cfg, parseErr := core.TOMLParseChecked(string(raw))
+	if parseErr != nil { return map[string]any{"error": parseErr.Error()} }
 	meta := map[string]any{}
 	if b, err := os.ReadFile(filepath.Join(sv.Dir, "server.json")); err == nil {
 		if err := jsonUnmarshal(b, &meta); err != nil { return map[string]any{"error": err.Error()} }
