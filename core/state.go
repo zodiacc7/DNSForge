@@ -171,7 +171,10 @@ func SaveSettingsChecked(dataDir string, updates map[string]any) (map[string]any
 	s, loadErr := LoadSettingsChecked(dataDir)
 	if loadErr != nil { return nil, loadErr }
 	storedPass, _ := s["socks_pass"].(string)
+	clearAuth, _ := updates["clear_socks_auth"].(bool)
+	if clearAuth { s["socks_user"], s["socks_pass"] = "", "" }
 	for k, v := range updates {
+		if k == "clear_socks_auth" || (clearAuth && (k == "socks_user" || k == "socks_pass")) { continue }
 		if k == "socks_pass" {
 			if value, ok := v.(string); ok && value == "" && storedPass != "" { continue }
 		}
