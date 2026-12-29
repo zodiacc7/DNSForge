@@ -203,7 +203,7 @@ func (b *Balancer) handle(client net.Conn) {
 		}
 	} else {
 		if !containsByte(methods, 0) {
-			_, _ = client.Write([]byte{5, 0xff})
+			_ = writeFull(client, []byte{5, 0xff})
 			return
 		}
 		if err = writeFull(client, []byte{5, 0}); err != nil {
@@ -249,7 +249,7 @@ func (b *Balancer) handle(client net.Conn) {
 		return
 	}
 	port := int(binary.BigEndian.Uint16(pb))
-	if host == "" || port == 0 {
+	if host == "" || len(host) > 255 || port == 0 {
 		_ = writeFull(client, []byte{5, 1, 0, 1, 0, 0, 0, 0, 0, 0})
 		return
 	}
@@ -275,7 +275,7 @@ func (b *Balancer) handle(client net.Conn) {
 		break
 	}
 	if uconn == nil {
-		_, _ = client.Write([]byte{5, 1, 0, 1, 0, 0, 0, 0, 0, 0})
+		_ = writeFull(client, []byte{5, 1, 0, 1, 0, 0, 0, 0, 0, 0})
 		return
 	}
 	defer uconn.Close()
@@ -312,7 +312,7 @@ func relay(a, b net.Conn, name string) {
 			n, err := src.Read(buf)
 			if n > 0 {
 				touch()
-				if _, werr := dst.Write(buf[:n]); werr != nil { break }
+				if werr := writeFull(dst, buf[:n]); werr != nil { break }
 			}
 			if err != nil { break }
 		}
