@@ -200,7 +200,9 @@ func TOMLPatch(text string, overrides map[string]any) string {
 		}
 		if value, ok := overrides[key]; ok {
 			_, comment := splitTOMLComment(trimmed[eq+1:])
-			sep := trimmed[len(key):eq+1]
+			after := trimmed[eq+1:]
+			spacesAfterEq := after[:len(after)-len(strings.TrimLeft(after, " \\t"))]
+			sep := trimmed[len(key):eq+1] + spacesAfterEq
 			indent := line[:len(line)-len(trimmed)]
 			lines[i] = indent + key + sep + TOMLValue(value) + comment
 			used[key] = true
