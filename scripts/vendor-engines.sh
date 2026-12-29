@@ -62,6 +62,7 @@ vendor_soar_license() {
   echo "==> soar LICENSE @ ${commit:0:9}"
   git -C "$dir" show "$commit:LICENSE" > "$ROOT/engines/soar-client/LICENSE"
   echo "$commit" > "$ROOT/engines/soar-client/.upstream-commit"
+  (cd "$ROOT/engines/soar-client" && find . -type f ! -name '.upstream-commit' ! -name '.upstream-files.sha256' -print0 | sort -z | xargs -0 sha256sum > .upstream-files.sha256)
 }
 
 if [ "$#" -eq 0 ]; then
