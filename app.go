@@ -72,12 +72,7 @@ func (a *App) GetState() core.State {
 	} else {
 		state.Settings = settings
 	}
-	if state.Settings != nil {
-		user, _ := state.Settings["socks_user"].(string)
-		pass, _ := state.Settings["socks_pass"].(string)
-		state.Settings["socks_auth_enabled"] = user != "" && pass != ""
-		state.Settings["socks_pass"] = ""
-	}
+	state.Settings = redactSettings(state.Settings)
 	return state
 }
 
@@ -231,10 +226,21 @@ func (a *App) SaveTemplate(engine, template string) Result {
 	return res(true, "template saved")
 }
 
+func redactSettings(settings map[string]any) map[string]any {
+	if settings == nil { return nil }
+	out := make(map[string]any, len(settings)+1)
+	for k, v := range settings { out[k] = v }
+	user, _ := out["socks_user"].(string)
+	pass, _ := out["socks_pass"].(string)
+	out["socks_auth_enabled"] = user != "" && pass != ""
+	out["socks_pass"] = ""
+	return out
+}
+
 func (a *App) SaveSettings(updates map[string]any) map[string]any {
 	settings, err := core.SaveSettingsChecked(a.dataDir, updates)
-	if err != nil { return map[string]any{"ok": false, "error": err.Error(), "settings": settings} }
-	return map[string]any{"ok": true, "settings": settings}
+	if err != nil { return map[string]any{"ok": false, "error": err.Error(), "settings": redactSettings(settings)} }
+	return map[string]any{"ok": true, "settings": redactSettings(settings)}
 }
 
 // GetLog tails the launcher log of one server.
