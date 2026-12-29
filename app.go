@@ -63,7 +63,14 @@ func (a *App) GetState() core.State {
 	if a.mgr == nil {
 		return core.State{Mode: "idle", Detail: a.startupErr, Version: core.Version}
 	}
-	return a.mgr.State()
+	state := a.mgr.State()
+	if state.Settings != nil {
+		user, _ := state.Settings["socks_user"].(string)
+		pass, _ := state.Settings["socks_pass"].(string)
+		state.Settings["socks_auth_enabled"] = user != "" && pass != ""
+		state.Settings["socks_pass"] = ""
+	}
+	return state
 }
 
 func (a *App) StartTest() Result {
