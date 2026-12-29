@@ -5,6 +5,7 @@
 const $ = id => document.getElementById(id);
 let S = null, lang = "fa", editing = null, resolverSets = [], deleteAllArmed = false, pendingDelete = null;
 let serverTableSig = "", logOptionsSig = "", refreshBusy = false;
+let logRaw = "", logViewName = "", logViewAll = false, logRefreshBusy = false;
 
 const I18N = {
   fa: {
@@ -26,7 +27,7 @@ const I18N = {
     engines:"موتورها و باینری‌ها", logs:"لاگ سرور", show:"نمایش",
     modes:{idle:"خاموش",testing:"در حال تست",connecting:"در حال اتصال",best:"بهترین سرور",multi:"چندسروره"},
     srcCustom:"مسیر دستی", srcEmbedded:"داخل برنامه", srcDev:"clients/ (توسعه)", srcMissing:"پیدا نشد",
-    staleCustom:"⚠️ مسیر دستی ذخیره‌شده وجود ندارد؛ نسخه داخل برنامه استفاده می‌شود", staleResult:"نتیجه قدیمی", filterServers:"جستجوی سرورها...", sortName:"نام", sortLatency:"کمترین تأخیر", sortSpeed:"بیشترین سرعت", noFilterResults:"موردی پیدا نشد", logButton:"لاگ", editButton:"ویرایش", deleteButton:"حذف", deleteConfirmTitle:"حذف سرور", cancelDelete:"انصراف", confirmDelete:"حذف قطعی", saveButton:"ذخیره", browseButton:"انتخاب فایل", noKey:"بدون کلید", notUsedSoar:"برای Soar استفاده نمی‌شود",
+    staleCustom:"⚠️ مسیر دستی ذخیره‌شده وجود ندارد؛ نسخه داخل برنامه استفاده می‌شود", staleResult:"نتیجه قدیمی", filterServers:"جستجوی سرورها...", filterLogs:"جستجوی لاگ...", autoRefreshLogs:"به‌روزرسانی خودکار", sortName:"نام", sortLatency:"کمترین تأخیر", sortSpeed:"بیشترین سرعت", noFilterResults:"موردی پیدا نشد", logButton:"لاگ", editButton:"ویرایش", deleteButton:"حذف", deleteConfirmTitle:"حذف سرور", cancelDelete:"انصراف", confirmDelete:"حذف قطعی", saveButton:"ذخیره", browseButton:"انتخاب فایل", noKey:"بدون کلید", notUsedSoar:"برای Soar استفاده نمی‌شود",
     resetEngine:"بازگشت به نسخه داخل برنامه", sureDel:"مطمئنی؟", reasonLbl:"علت:",
     openProxy:"⚠️ سرور با 0.0.0.0 و بدون احراز هویت — پروکسی باز روی شبکه!",
     delQ:"سرور حذف شود؟", multiQ:"چند سرور فعال شود؟", saved:"ذخیره شد",
@@ -51,7 +52,7 @@ const I18N = {
     engines:"Engines & binaries", logs:"Server log", show:"Show",
     modes:{idle:"Idle",testing:"Testing",connecting:"Connecting",best:"Best server",multi:"Multi-server"},
     srcCustom:"custom path", srcEmbedded:"built into DNSForge", srcDev:"clients/ (dev)", srcMissing:"not found",
-    staleCustom:"⚠️ the saved custom path does not exist; the built-in copy is used", staleResult:"stale result", filterServers:"Search servers...", sortName:"Name", sortLatency:"Lowest latency", sortSpeed:"Highest speed", noFilterResults:"No matching servers", logButton:"log", editButton:"edit", deleteButton:"delete", deleteConfirmTitle:"Delete server", cancelDelete:"Cancel", confirmDelete:"Delete permanently", saveButton:"save", browseButton:"Browse", noKey:"no key", notUsedSoar:"Not used by Soar",
+    staleCustom:"⚠️ the saved custom path does not exist; the built-in copy is used", staleResult:"stale result", filterServers:"Search servers...", filterLogs:"Search logs...", autoRefreshLogs:"Auto refresh", sortName:"Name", sortLatency:"Lowest latency", sortSpeed:"Highest speed", noFilterResults:"No matching servers", logButton:"log", editButton:"edit", deleteButton:"delete", deleteConfirmTitle:"Delete server", cancelDelete:"Cancel", confirmDelete:"Delete permanently", saveButton:"save", browseButton:"Browse", noKey:"no key", notUsedSoar:"Not used by Soar",
     resetEngine:"use built-in copy", sureDel:"Sure?", reasonLbl:"Reason:",
     openProxy:"⚠️ Server with 0.0.0.0 and no auth — open proxy on your LAN!",
     delQ:"Delete this server?", multiQ:"How many servers?", saved:"Saved",
@@ -181,6 +182,26 @@ function spark(lat){
     <polyline points="${pts}" fill="none" stroke="#22d3ee" stroke-width="2"/></svg>`;
 }
 
+function applyLogFilter(){
+  const q=($("log-filter")?.value||"").toLowerCase();
+  if(!q){$("log-out").textContent=logRaw;return;}
+  $("log-out").textContent=logRaw.split(/\r?\n/).filter(line=>line.toLowerCase().includes(q)).join("\n");
+}
+async function refreshLogs(){
+  if(logRefreshBusy)return;
+  logRefreshBusy=true;
+  try{
+    if(logViewAll)logRaw=await api.getAllLogs();
+    else {
+      const name=logViewName||$("log-server").value;
+      if(!name)return;
+      logViewName=name;
+      logRaw=await api.getLog(name);
+    }
+    applyLogFilter();
+  }catch(e){toast(e?.message||String(e));}
+  finally{logRefreshBusy=false;}
+}
 // ---------------- render ----------------
 function render(){
   if(!S) return;
@@ -347,6 +368,7 @@ async function refresh(){
   try {
     S = await api.getState();
     render();
+    if ($("log-auto-refresh")?.checked && $("logs-panel").style.display !== "none" && (logViewAll || logViewName || $("log-server").value)) refreshLogs();
     if (!$("global-resolvers").dataset.loaded) {
       $("global-resolvers").value=await api.getResolvers();
       $("global-resolvers").dataset.loaded="1";
@@ -421,8 +443,13 @@ $("btn-delete-confirm").onclick=async()=>{
 $("btn-resolvers-save").onclick = async ()=>{ const r=await api.saveResolvers($("global-resolvers").value); toast(r.msg||""); };
 $("btn-import").onclick = async ()=>{ const raw=$("import-links").value.trim(); if(!raw){toast(lang==="fa"?"لینک کانفیگ را وارد کن":"Paste config links first");return;} const r=await api.importProfiles(raw,$("import-engine").value); toast(r.msg||""); if(r.ok){$("import-links").value="";$("global-resolvers").dataset.loaded="";refresh();} };
 $("btn-log").onclick = async ()=>{
-  $("log-out").textContent = await api.getLog($("log-server").value) || t("noLog"); };
-$("btn-log-all").onclick=async()=>{$("log-out").textContent=await api.getAllLogs()||t("noLog");};
+  logViewAll=false; logViewName=$("log-server").value; await refreshLogs(); if(!logRaw)$("log-out").textContent=t("noLog");
+};
+$("btn-log-all").onclick=async()=>{
+  logViewAll=true; logViewName=""; await refreshLogs(); if(!logRaw)$("log-out").textContent=t("noLog");
+};
+$("log-filter").addEventListener("input",applyLogFilter);
+$("log-auto-refresh").addEventListener("change",()=>{if($("log-auto-refresh").checked)refreshLogs();});
 $("btn-delete-all").onclick=async()=>{
  if(!deleteAllArmed){deleteAllArmed=true;$("btn-delete-all").textContent=lang==="fa"?"برای تأیید دوباره کلیک کن":"Click again to confirm";setTimeout(()=>{deleteAllArmed=false;$("btn-delete-all").textContent=t("deleteAll");},4000);return;}
  deleteAllArmed=false;const r=await api.deleteAllServers();$("btn-delete-all").textContent=t("deleteAll");toast(r.msg||"");refresh();
@@ -463,7 +490,7 @@ $("btn-network-save").onclick=async()=>{
 
 document.addEventListener("click", async e=>{
   const d = e.target?.dataset || {};
-  if (d.log){ $("log-out").textContent = await api.getLog(d.log) || t("noLog"); }
+  if (d.log){ logViewAll=false; logViewName=d.log; $("log-server").value=d.log; await refreshLogs(); if(!logRaw)$("log-out").textContent=t("noLog"); }
   if (d.edit){ loadEdit(d.edit); }
   if (d.del){
     pendingDelete = d.del;
