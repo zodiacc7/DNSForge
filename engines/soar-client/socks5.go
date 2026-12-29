@@ -161,7 +161,7 @@ func relay(a, b net.Conn) {
 			n, err := src.Read(buf)
 			if n > 0 {
 				touch()
-				if _, werr := dst.Write(buf[:n]); werr != nil { break }
+				if werr := writeAll(dst, buf[:n]); werr != nil { break }
 			}
 			if err != nil { break }
 		}
