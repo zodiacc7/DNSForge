@@ -44,3 +44,8 @@ html,body{height:100%;overflow:hidden}
 .modal-card h3{margin:0 0 12px;font-size:16px}
 .modal-card p{color:var(--mut);overflow-wrap:anywhere;margin:0 0 18px;font-size:13px}
 .modal-card .row{justify-content:flex-end}
+
+.table-controls{margin:-3px 0 12px;justify-content:flex-end}
+.table-controls input{max-width:280px}
+.table-controls select{min-width:170px}
+@media(max-width:420px){.table-controls{display:grid;grid-template-columns:1fr}.table-controls input,.table-controls select{max-width:none;width:100%}}
