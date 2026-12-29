@@ -192,7 +192,9 @@ func (b *Balancer) handle(client net.Conn) {
 		if err != nil {
 			return
 		}
-		if subtle.ConstantTimeCompare(uname, []byte(b.user)) != 1 || subtle.ConstantTimeCompare(pw, []byte(b.pass)) != 1 {
+		userOK := subtle.ConstantTimeCompare(uname, []byte(b.user))
+		passOK := subtle.ConstantTimeCompare(pw, []byte(b.pass))
+		if userOK&passOK != 1 {
 			_ = writeFull(client, []byte{1, 1})
 			return
 		}
