@@ -39,13 +39,8 @@ type serverMeta struct {
 }
 
 func MaskKey(k string) string {
-	if len(k) > 8 {
-		return k[:4] + "…" + k[len(k)-4:]
-	}
-	if k == "" {
-		return ""
-	}
-	return "…"
+	if k == "" { return "" }
+	return "••••••••"
 }
 
 // ListServers reads every profile under profilesDir.
@@ -282,10 +277,10 @@ func CreateServer(profilesDir, dataDir string, p map[string]any) (bool, string) 
 	} else {
 		text = tpl
 	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return false, err.Error()
 	}
-	if err := os.WriteFile(filepath.Join(dir, "client_config.toml"), []byte(text), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "client_config.toml"), []byte(text), 0o600); err != nil {
 		return false, err.Error()
 	}
 	if res := resolverText; res != "" {
@@ -295,9 +290,9 @@ func CreateServer(profilesDir, dataDir string, p map[string]any) (bool, string) 
 	// at launch time (see Manager.engineBinary), so profiles never pin a stale path.
 	extraRaw, _ := json.Marshal(overrides)
 	meta := serverMeta{Engine: engine, Method: method, ResolverSet: resolverSet, ExtraOverride: extraRaw}
-	if mb, err := json.MarshalIndent(meta, "", "  "); err == nil {
-		if err := os.WriteFile(filepath.Join(dir, "server.json"), mb, 0o600); err != nil { return false, err.Error() }
-	}
+	mb, err := json.MarshalIndent(meta, "", "  ")
+	if err != nil { return false, err.Error() }
+	if err := os.WriteFile(filepath.Join(dir, "server.json"), mb, 0o600); err != nil { return false, err.Error() }
 	return true, fmt.Sprintf("server %s created", name)
 }
 
@@ -365,6 +360,17 @@ func UpdateServer(profilesDir, dataDir string, p map[string]any) (bool, string) 
 	if len(patch) > 0 {
 		if err := os.WriteFile(cfgPath, []byte(TOMLPatch(string(b), patch)), 0o600); err != nil { return false, err.Error() }
 	}
+	if raw, ok := p["overrides"]; ok {
+		meta := serverMeta{Engine: sv.Engine}
+		if mb, err := os.ReadFile(filepath.Join(dir, "server.json")); err == nil { _ = json.Unmarshal(mb, &meta) }
+		if strings.TrimSpace(toString2(raw, "")) == "" { ov = map[string]any{} }
+		extraRaw, err := json.Marshal(ov)
+		if err != nil { return false, err.Error() }
+		meta.ExtraOverride = extraRaw
+		mb, err := json.MarshalIndent(meta, "", "  ")
+		if err != nil { return false, err.Error() }
+		if err := os.WriteFile(filepath.Join(dir, "server.json"), mb, 0o600); err != nil { return false, err.Error() }
+	}
 	if raw, ok := p["resolver_set"]; ok {
 		meta := serverMeta{Engine: sv.Engine}
 		if mb, err := os.ReadFile(filepath.Join(dir, "server.json")); err == nil { _ = json.Unmarshal(mb, &meta) }
@@ -377,7 +383,7 @@ func UpdateServer(profilesDir, dataDir string, p map[string]any) (bool, string) 
 	if res, ok := p["resolvers_text"]; ok {
 		rp := filepath.Join(dir, "client_resolvers.txt")
 		if s := strings.TrimSpace(fmt.Sprintf("%v", res)); s != "" {
-			_ = os.WriteFile(rp, []byte(s+"\n"), 0o644)
+			if err := os.WriteFile(rp, []byte(s+"\n"), 0o600); err != nil { return false, err.Error() }
 		} else if fileExists(rp) {
 			if err := os.Remove(rp); err != nil && !os.IsNotExist(err) { return false, err.Error() } // fall back to the shared resolvers file
 		}
