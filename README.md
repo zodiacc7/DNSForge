@@ -51,6 +51,8 @@ The bundled engines are built from pinned upstream commits in engines/lock.json.
 
 The supported desktop build is Windows x64. Install Go and Wails CLI v2.17.5, then:
 
+    scripts/vendor-engines.sh
+    scripts/vendor-engines.sh
     scripts/build-engines.sh windows amd64
     wails build -platform windows/amd64 -tags desktop,production
 
