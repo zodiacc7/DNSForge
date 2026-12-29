@@ -3,6 +3,7 @@ package core
 import (
 	"crypto/subtle"
 	"encoding/binary"
+	"errors"
 	"net"
 	"sort"
 	"strconv"
@@ -82,9 +83,26 @@ func (b *Balancer) Stop() {
 }
 
 func (b *Balancer) accept(ln net.Listener) {
+	backoff := 50 * time.Millisecond
 	for {
 		conn, err := ln.Accept()
-		if err != nil { return }
+		if err != nil {
+			b.mu.Lock()
+			stopped := b.stopped
+			if stopped { b.alive = false }
+			b.mu.Unlock()
+			if stopped || errors.Is(err, net.ErrClosed) { return }
+			if ne, ok := err.(net.Error); ok && ne.Temporary() {
+				time.Sleep(backoff)
+				if backoff < time.Second { backoff *= 2 }
+				continue
+			}
+			b.mu.Lock()
+			b.alive = false
+			b.mu.Unlock()
+			return
+		}
+		backoff = 50 * time.Millisecond
 		select {
 		case b.sem <- struct{}{}:
 		default:
