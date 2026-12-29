@@ -84,6 +84,18 @@ func (a *App) StartTest() Result {
 	return res(ok, msg)
 }
 
+func (a *App) TestServer(name string) Result {
+	if a.mgr == nil {
+		return res(false, "not ready")
+	}
+	name = core.SafeName(name)
+	if name == "" {
+		return res(false, "invalid server name")
+	}
+	ok, msg := a.mgr.StartTest([]string{name})
+	return res(ok, msg)
+}
+
 func (a *App) ConnectBest() Result {
 	if a.mgr == nil {
 		return res(false, "not ready")
