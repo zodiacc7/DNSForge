@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -17,6 +18,7 @@ type App struct {
 	mgr         *core.Manager
 	dataDir     string
 	profilesDir string
+	startupErr  string
 }
 
 func NewApp() *App {
@@ -28,8 +30,8 @@ func (a *App) startup(ctx context.Context) {
 	base := userDataDir()
 	a.dataDir = filepath.Join(base, "data")
 	a.profilesDir = filepath.Join(base, "profiles")
-	if err := os.MkdirAll(a.dataDir, 0o700); err != nil { panic(err) }
-	if err := os.MkdirAll(a.profilesDir, 0o700); err != nil { panic(err) }
+	if err := os.MkdirAll(a.dataDir, 0o700); err != nil { a.startupErr = err.Error(); return }
+	if err := os.MkdirAll(a.profilesDir, 0o700); err != nil { a.startupErr = err.Error(); return }
 	a.mgr = core.NewManager(a.profilesDir, a.dataDir)
 }
 
@@ -59,7 +61,7 @@ func res(ok bool, msg string) Result { return Result{OK: ok, Msg: msg} }
 
 func (a *App) GetState() core.State {
 	if a.mgr == nil {
-		return core.State{Mode: "idle", Version: core.Version}
+		return core.State{Mode: "idle", Detail: a.startupErr, Version: core.Version}
 	}
 	return a.mgr.State()
 }
@@ -103,11 +105,13 @@ func (a *App) DisconnectAll() Result {
 }
 
 func (a *App) CreateServer(p map[string]any) Result {
+	if a.mgr == nil { return res(false, a.startupErr) }
 	ok, msg := core.CreateServer(a.profilesDir, a.dataDir, p)
 	return res(ok, msg)
 }
 
 func (a *App) UpdateServer(p map[string]any) Result {
+	if a.mgr == nil { return res(false, a.startupErr) }
 	ok, msg := core.UpdateServer(a.profilesDir, a.dataDir, p)
 	return res(ok, msg)
 }
