@@ -8,7 +8,7 @@ let serverTableSig = "", logOptionsSig = "", refreshBusy = false;
 
 const I18N = {
   fa: {
-    network:"اشتراک شبکه", networkHint:"تنظیم SOCKS5 برای دسترسی دستگاه‌های شبکه محلی.", bindAddress:"آدرس اتصال", proxyPort:"پورت", socksUser:"نام کاربری SOCKS5", socksPass:"رمز عبور SOCKS5", saveNetwork:"ذخیره تنظیمات شبکه", networkSecurity:"برای اشتراک LAN هر دو مشخصه احراز هویت اجباری است.", deleteAll:"حذف همه سرورها", showAll:"نمایش همه", resolverSet:"مجموعه Resolver", loadSet:"بارگذاری", saveSet:"ذخیره مجموعه", deleteSet:"حذف مجموعه", legacyResolvers:"Resolverهای قدیمی",
+    network:"اشتراک شبکه", networkHint:"تنظیم SOCKS5 برای دسترسی دستگاه‌های شبکه محلی.", bindAddress:"آدرس اتصال", proxyPort:"پورت", socksUser:"نام کاربری SOCKS5", socksPass:"رمز عبور SOCKS5", saveNetwork:"ذخیره تنظیمات شبکه", networkSecurity:"برای اشتراک LAN هر دو مشخصه احراز هویت اجباری است.", probeCount:"تعداد Probe", probeTimeout:"مهلت هر Probe (ثانیه)", downloadSize:"حجم تست سرعت (KB)", testConcurrency:"تعداد تست هم‌زمان", instanceWait:"مهلت راه‌اندازی موتور (ثانیه)", portBase:"پورت پایه موتور", monitorInterval:"فاصله بررسی سلامت (ثانیه)", restartLimit:"حداکثر ریستارت در هر بازه پایداری", autoRestart:"راه‌اندازی مجدد خودکار موتور", deleteAll:"حذف همه سرورها", showAll:"نمایش همه", resolverSet:"مجموعه Resolver", loadSet:"بارگذاری", saveSet:"ذخیره مجموعه", deleteSet:"حذف مجموعه", legacyResolvers:"Resolverهای قدیمی",
     test:"تست هوشمند", best:"اتصال بهترین سرور", multi:"اتصال چندسروره", stop:"قطع همه",
     multiNote:"اتصال‌های جدید بین تونل‌ها توزیع می‌شوند؛ پهنای‌باند یک اتصال واحد با هم جمع نمی‌شود.",
     soarKeyHint:"Base64 Ed25519 public key (32 bytes)",
@@ -33,7 +33,7 @@ const I18N = {
     preview:"(حالت پیش‌نمایش مرورگر — داده قلابی)", noLog:"(لاگی موجود نیست)",
   },
   en: {
-    network:"LAN sharing", networkHint:"Configure the local SOCKS5 endpoint for LAN devices.", bindAddress:"Bind address", proxyPort:"Port", socksUser:"SOCKS5 username", socksPass:"SOCKS5 password", saveNetwork:"Save network settings", networkSecurity:"Both credentials are required for LAN sharing.", deleteAll:"Delete all servers", showAll:"Show all", resolverSet:"Resolver set", loadSet:"Load", saveSet:"Save set", deleteSet:"Delete set", legacyResolvers:"Legacy resolvers",
+    network:"LAN sharing", networkHint:"Configure the local SOCKS5 endpoint for LAN devices.", bindAddress:"Bind address", proxyPort:"Port", socksUser:"SOCKS5 username", socksPass:"SOCKS5 password", saveNetwork:"Save network settings", networkSecurity:"Both credentials are required for LAN sharing.", probeCount:"Probe count", probeTimeout:"Probe timeout (seconds)", downloadSize:"Speed test size (KB)", testConcurrency:"Test concurrency", instanceWait:"Engine startup timeout (seconds)", portBase:"Engine port base", monitorInterval:"Monitor interval (seconds)", restartLimit:"Max restarts per stability window", autoRestart:"Automatic engine restart", deleteAll:"Delete all servers", showAll:"Show all", resolverSet:"Resolver set", loadSet:"Load", saveSet:"Save set", deleteSet:"Delete set", legacyResolvers:"Legacy resolvers",
     test:"Smart test", best:"Connect best", multi:"Multi-server", stop:"Stop all",
     multiNote:"New TCP connections are distributed across tunnels; one transfer is not bandwidth-aggregated.",
     soarKeyHint:"Base64 Ed25519 public key (32 bytes)",
@@ -283,7 +283,7 @@ function syncEngineForm(){
   const isSoar = $("sv-engine").value === "soar";
   $("sv-method").disabled = isSoar;
   $("sv-method").title = isSoar ? "Not used by Soar" : "";
-  $("sv-key").placeholder = isSoar ? t("soarKeyHint") : "";
+  $("sv-key").placeholder = isSoar ? t("soarKeyHint") : (editing ? (lang==="fa"?"برای حفظ کلید فعلی خالی بگذار":"Leave blank to keep saved key") : "");
 
 }
 
