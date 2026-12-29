@@ -141,6 +141,7 @@ func ValidateSettings(s map[string]any) error {
 			return fmt.Errorf("%s must be between %d and %d", c.key, c.min, c.max)
 		}
 	}
+	if _, ok := s["auto_restart"].(bool); !ok { return fmt.Errorf("auto_restart must be boolean") }
 	bind, ok := s["balancer_bind"].(string)
 	if !ok || bind == "" {
 		return fmt.Errorf("balancer_bind is required")
