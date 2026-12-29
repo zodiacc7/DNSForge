@@ -28,7 +28,7 @@ const I18N = {
     engines:"موتورها و باینری‌ها", logs:"لاگ سرور", show:"نمایش",
     modes:{idle:"خاموش",testing:"در حال تست",connecting:"در حال اتصال",best:"بهترین سرور",multi:"چندسروره"},
     srcCustom:"مسیر دستی", srcEmbedded:"داخل برنامه", srcDev:"clients/ (توسعه)", srcMissing:"پیدا نشد",
-    staleCustom:"⚠️ مسیر دستی ذخیره‌شده وجود ندارد؛ نسخه داخل برنامه استفاده می‌شود", staleResult:"نتیجه قدیمی", statusAlive:"آنلاین", statusFailed:"ناموفق", statusUnknown:"تست نشده", saveFailed:"ذخیره انجام نشد", done:"انجام شد", filterServers:"جستجوی سرورها...", filterLogs:"جستجوی لاگ...", autoRefreshLogs:"به‌روزرسانی خودکار", sortName:"نام", sortLatency:"کمترین تأخیر", sortSpeed:"بیشترین سرعت", noFilterResults:"موردی پیدا نشد", logButton:"لاگ", editButton:"ویرایش", deleteButton:"حذف", deleteConfirmTitle:"حذف سرور", cancelDelete:"انصراف", confirmDelete:"حذف قطعی", saveButton:"ذخیره", browseButton:"انتخاب فایل", noKey:"بدون کلید", notUsedSoar:"برای Soar استفاده نمی‌شود",
+    staleCustom:"⚠️ مسیر دستی ذخیره‌شده وجود ندارد؛ نسخه داخل برنامه استفاده می‌شود", staleResult:"نتیجه قدیمی", statusAlive:"آنلاین", statusFailed:"ناموفق", statusUnknown:"تست نشده", missingResolverSet:"مجموعه Resolver پیدا نشد", saveFailed:"ذخیره انجام نشد", done:"انجام شد", filterServers:"جستجوی سرورها...", filterLogs:"جستجوی لاگ...", autoRefreshLogs:"به‌روزرسانی خودکار", sortName:"نام", sortLatency:"کمترین تأخیر", sortSpeed:"بیشترین سرعت", noFilterResults:"موردی پیدا نشد", logButton:"لاگ", editButton:"ویرایش", deleteButton:"حذف", deleteConfirmTitle:"حذف سرور", cancelDelete:"انصراف", confirmDelete:"حذف قطعی", saveButton:"ذخیره", browseButton:"انتخاب فایل", noKey:"بدون کلید", notUsedSoar:"برای Soar استفاده نمی‌شود",
     resetEngine:"بازگشت به نسخه داخل برنامه", sureDel:"مطمئنی؟", reasonLbl:"علت:",
     openProxy:"⚠️ سرور با 0.0.0.0 و بدون احراز هویت — پروکسی باز روی شبکه!",
     delQ:"سرور حذف شود؟", multiQ:"چند سرور فعال شود؟", saved:"ذخیره شد",
@@ -53,7 +53,7 @@ const I18N = {
     engines:"Engines & binaries", logs:"Server log", show:"Show",
     modes:{idle:"Idle",testing:"Testing",connecting:"Connecting",best:"Best server",multi:"Multi-server"},
     srcCustom:"custom path", srcEmbedded:"built into DNSForge", srcDev:"clients/ (dev)", srcMissing:"not found",
-    staleCustom:"⚠️ the saved custom path does not exist; the built-in copy is used", staleResult:"stale result", statusAlive:"Online", statusFailed:"Failed", statusUnknown:"Not tested", saveFailed:"Operation failed", done:"Done", filterServers:"Search servers...", filterLogs:"Search logs...", autoRefreshLogs:"Auto refresh", sortName:"Name", sortLatency:"Lowest latency", sortSpeed:"Highest speed", noFilterResults:"No matching servers", logButton:"log", editButton:"edit", deleteButton:"delete", deleteConfirmTitle:"Delete server", cancelDelete:"Cancel", confirmDelete:"Delete permanently", saveButton:"save", browseButton:"Browse", noKey:"no key", notUsedSoar:"Not used by Soar",
+    staleCustom:"⚠️ the saved custom path does not exist; the built-in copy is used", staleResult:"stale result", statusAlive:"Online", statusFailed:"Failed", statusUnknown:"Not tested", missingResolverSet:"Resolver set missing", saveFailed:"Operation failed", done:"Done", filterServers:"Search servers...", filterLogs:"Search logs...", autoRefreshLogs:"Auto refresh", sortName:"Name", sortLatency:"Lowest latency", sortSpeed:"Highest speed", noFilterResults:"No matching servers", logButton:"log", editButton:"edit", deleteButton:"delete", deleteConfirmTitle:"Delete server", cancelDelete:"Cancel", confirmDelete:"Delete permanently", saveButton:"save", browseButton:"Browse", noKey:"no key", notUsedSoar:"Not used by Soar",
     resetEngine:"use built-in copy", sureDel:"Sure?", reasonLbl:"Reason:",
     openProxy:"⚠️ Server with 0.0.0.0 and no auth — open proxy on your LAN!",
     delQ:"Delete this server?", multiQ:"How many servers?", saved:"Saved",
@@ -479,7 +479,11 @@ async function loadEdit(name){
   $("sv-key").value="";
   $("sv-key").placeholder=lang==="fa"?"برای حفظ کلید فعلی خالی بگذار":"Leave blank to keep the saved key";
   $("sv-overrides").value=JSON.stringify(d.overrides||{});
-  $("sv-resolver-set").value=d.resolver_set||"";
+  const selectedSet=d.resolver_set||"";
+  if(selectedSet&&!Array.from($("sv-resolver-set").options).some(o=>o.value===selectedSet)){
+    const option=document.createElement("option");option.value=selectedSet;option.textContent=t("missingResolverSet")+": "+selectedSet;$("sv-resolver-set").append(option);
+  }
+  $("sv-resolver-set").value=selectedSet;
   setView("servers-panel");
   $("sv-editing").textContent=name;
   $("btn-sv-cancel").style.display="inline-block";
