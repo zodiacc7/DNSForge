@@ -150,6 +150,9 @@ func SaveSettingsChecked(dataDir string, updates map[string]any) (map[string]any
 	for k, v := range updates {
 		s[k] = v
 	}
+	normalized, err := json.Marshal(s)
+	if err != nil { return s, err }
+	if err := json.Unmarshal(normalized, &s); err != nil { return s, err }
 	if err := ValidateSettings(s); err != nil {
 		return s, err
 	}
