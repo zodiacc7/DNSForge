@@ -65,6 +65,10 @@ func atomicWriteFile(path string, data []byte, mode os.FileMode) error {
 	return nil
 }
 
+func WriteFileAtomic(path string, data []byte, mode os.FileMode) error {
+	return atomicWriteFile(path, data, mode)
+}
+
 func LoadSettings(dataDir string) map[string]any {
 	out := map[string]any{}
 	_ = json.Unmarshal([]byte(defaultSettingsJSON), &out)
