@@ -59,6 +59,14 @@
 
       <section class="card" id="servers-panel">
         <div class="section-head"><div><h2 data-i="servers"></h2><p data-i="serversHint">وضعیت و کیفیت اتصال سرورها</p></div><div class="row"><span class="section-count" data-i="serverList">SERVER LIST</span><button class="red" id="btn-delete-all" data-i="deleteAll"></button></div></div>
+        <div class="row table-controls">
+          <input id="server-filter" type="search" data-placeholder-i="filterServers" placeholder="جستجوی سرورها">
+          <select id="server-sort" aria-label="Sort servers">
+            <option value="name" data-i="sortName">نام</option>
+            <option value="latency" data-i="sortLatency">کمترین تأخیر</option>
+            <option value="speed" data-i="sortSpeed">بیشترین سرعت</option>
+          </select>
+        </div>
         <div class="table-wrap"><table id="tbl"><thead><tr>
           <th data-i="colServer"></th><th data-i="colEngine"></th><th data-i="colDomains"></th><th data-i="colState"></th><th data-i="colLat"></th><th data-i="colLoss"></th><th data-i="colSpeed"></th><th data-i="colRes"></th><th></th>
         </tr></thead><tbody id="tbody"></tbody></table></div>
