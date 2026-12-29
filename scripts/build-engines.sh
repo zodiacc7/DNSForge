@@ -50,6 +50,20 @@ check_pin() {
     echo "   run scripts/vendor-engines.sh $key to refresh it" >&2
     exit 1
   fi
+  if [ -f "$dir/.upstream-files.sha256" ]; then
+    (cd "$dir" && sha256sum --quiet -c .upstream-files.sha256) || {
+      echo "!! $key: vendored source tree differs from its verified manifest" >&2
+      exit 1
+    }
+  fi
+  if [ "$key" = "soar" ]; then
+    expected="$(lock soar version)"
+    actual="$(cd "$dir" && go list -m -f '{{.Version}}' github.com/getlantern/soar)"
+    if [ "$actual" != "$expected" ]; then
+      echo "!! soar module version $actual does not match lock.json $expected" >&2
+      exit 1
+    fi
+  fi
 }
 
 build_engine() {
@@ -66,9 +80,14 @@ build_engine() {
   echo "==> $key @ $(tr -d '[:space:]' < "$dir/.upstream-commit" | cut -c1-9)"
   (cd "$dir" && go build -trimpath -ldflags "-s -w" -o "$OUT/$key-client-$tag$ext" "$pkg")
 
-  # License files travel with the engine: into the exe (via embed) and the ZIP.
+  # Preserve every upstream LICENSE/NOTICE file and its relative location.
   mkdir -p "$OUT/licenses/$key"
-  find "$dir" -maxdepth 1 -type f -iname '*license*' -exec cp {} "$OUT/licenses/$key/" \;
+  while IFS= read -r -d '' file; do
+    rel="${file#$dir/}"
+    dest="$OUT/licenses/$key/$rel"
+    mkdir -p "$(dirname "$dest")"
+    cp "$file" "$dest"
+  done < <(find "$dir" -type f \( -iname 'license*' -o -iname 'notice*' \) -print0)
   echo "    built engines/bundle/bin/$key-client-$tag$ext"
 }
 
