@@ -77,7 +77,7 @@ func TestImportPlainDomainKeyPairs(t *testing.T) {
 }
 
 func TestParsePlainGroupedResolversAndCodingMethods(t *testing.T) {
-	input := "a.example.com,b.example.com\n0123456789abcdef0123456789abcdef\n\\\"data-encryption-method\\\": \\\"5\\\"\n\nc.example.com\ncustom-key-value-12345678901234567890\nxor"
+	input := "a.example.com,b.example.com\n0123456789abcdef0123456789abcdef\n\\\"data-encryption-method\\\": \\\"5\\\"\n\nc.example.com\nTelegramChannel@link_dakheli_app\nxor"
 	got, _ := parsePlainPairs(input)
 	if len(got) != 2 { t.Fatalf("got %d groups", len(got)) }
 	if len(got[0].domains) != 2 || got[0].domains[1] != "b.example.com" { t.Fatalf("first group = %#v", got[0]) }
@@ -90,7 +90,7 @@ func TestImportPlainSkipsDuplicateDomainsAcrossKeys(t *testing.T) {
 	profiles := filepath.Join(root, "profiles")
 	data := filepath.Join(root, "data")
 	if err := os.MkdirAll(profiles, 0755); err != nil { t.Fatal(err) }
-	input := "dup.example.com\nfirst-key-123456789012345678901234\n\nunique.example.com\nsecond-key-123456789012345678901234\n\ndup.example.com\nthird-key-123456789012345678901234"
+	input := "dup.example.com\nfirst-key-1234567890123456789012\n\nunique.example.com\nsecond-key-123456789012345678901\n\ndup.example.com\nthird-key-1234567890123456789012"
 	ok, msg := ImportShareLinks(profiles, data, input, "masterdns")
 	if !ok { t.Fatalf("import failed: %s", msg) }
 	servers := ListServers(profiles, data)
