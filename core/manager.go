@@ -921,8 +921,8 @@ func (m *Manager) sharedResolvers() string {
 func (m *Manager) Connect(mode string, count int) (bool, string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.closing || m.deleting {
-		return false, "manager is shutting down or deleting profiles"
+	if m.closing || m.deleting || m.stopping {
+		return false, "manager is shutting down, stopping or deleting profiles"
 	}
 	if m.busy {
 		return false, ErrBusy.Error()
