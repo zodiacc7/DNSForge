@@ -159,6 +159,7 @@ function mkToast(){ const el=document.createElement("div"); el.id="toast"; el.cl
 function applyLang(){
   document.documentElement.lang = lang;
   document.documentElement.dir = lang === "fa" ? "rtl" : "ltr";
+  $("btn-lang").textContent = lang === "fa" ? "فارسی" : "English";
   document.querySelectorAll("[data-i]").forEach(el => {
     const v = t(el.dataset.i);
     if (typeof v === "string") el.textContent = v;
