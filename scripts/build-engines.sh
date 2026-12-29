@@ -50,12 +50,14 @@ check_pin() {
     echo "   run scripts/vendor-engines.sh $key to refresh it" >&2
     exit 1
   fi
-  if [ -f "$dir/.upstream-files.sha256" ]; then
-    (cd "$dir" && sha256sum --quiet -c .upstream-files.sha256) || {
-      echo "!! $key: vendored source tree differs from its verified manifest" >&2
-      exit 1
-    }
+  if [ ! -f "$dir/.upstream-files.sha256" ]; then
+    echo "!! $key: source manifest is missing; run scripts/vendor-engines.sh first" >&2
+    exit 1
   fi
+  (cd "$dir" && sha256sum --quiet -c .upstream-files.sha256) || {
+    echo "!! $key: vendored source tree differs from its verified manifest" >&2
+    exit 1
+  }
   if [ "$key" = "soar" ]; then
     expected="$(lock soar version)"
     actual="$(cd "$dir" && go list -m -f '{{.Version}}' github.com/getlantern/soar)"
