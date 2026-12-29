@@ -296,7 +296,9 @@ func (m *Manager) launch(sv *Server, inst *Instance) bool {
 			}
 		}
 	}
-	logFile, err := os.OpenFile(filepath.Join(runDir, "launcher.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	logPath := filepath.Join(runDir, "launcher.log")
+	rotateLog(logPath, 5<<20, 3)
+	logFile, err := os.OpenFile(logPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
 	if err != nil {
 		logFile = nil
 	}
@@ -344,6 +346,19 @@ func (m *Manager) launch(sv *Server, inst *Instance) bool {
 		m.mu.Unlock()
 	}()
 	return true
+}
+
+func rotateLog(path string, maxBytes int64, backups int) {
+	st, err := os.Stat(path)
+	if err != nil || st.Size() < maxBytes || backups < 1 { return }
+	oldest := fmt.Sprintf("%s.%d", path, backups)
+	_ = os.Remove(oldest)
+	for i := backups - 1; i >= 1; i-- {
+		from, to := fmt.Sprintf("%s.%d", path, i), fmt.Sprintf("%s.%d", path, i+1)
+		if fileExists(from) { _ = os.Remove(to); _ = os.Rename(from, to) }
+	}
+	_ = os.Remove(path + ".1")
+	_ = os.Rename(path, path+".1")
 }
 
 // waitPort polls until the local port accepts connections, the timeout passes,
