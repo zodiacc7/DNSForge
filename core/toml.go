@@ -8,26 +8,31 @@ import (
 	"strings"
 )
 
-var tomlKeyRe = regexp.MustCompile(`^[A-Za-z0-9_]+$`)
-var tomlArrayRe = regexp.MustCompile(`"(?:\\\\.|[^"\\\\])*"`)
+var tomlKeyRe = regexp.MustCompile("^[A-Za-z0-9_]+$")
+var tomlArrayRe = regexp.MustCompile("\"(?:\\\\.|[^\"\\\\])*\"")
 
 func splitTOMLComment(s string) (string, string) {
 	quoted, escaped := false, false
-	for i, r := range s {
+	for i := 0; i < len(s); i++ {
+		ch := s[i]
 		if escaped {
 			escaped = false
 			continue
 		}
-		if r == '\\\\' && quoted {
+		if ch == '\\' && quoted {
 			escaped = true
 			continue
 		}
-		if r == '"' {
+		if ch == '"' {
 			quoted = !quoted
 			continue
 		}
-		if r == '#' && !quoted {
-			return strings.TrimRight(s[:i], " \\t"), s[i-len(strings.TrimLeft(s[i-len(s[:i]):i], " \\t")):]
+		if ch == '#' && !quoted {
+			j := i
+			for j > 0 && (s[j-1] == ' ' || s[j-1] == '\t') {
+				j--
+			}
+			return s[:j], s[j:]
 		}
 	}
 	return s, ""
@@ -41,7 +46,7 @@ func unquotedIndex(s string, target byte) int {
 			escaped = false
 			continue
 		}
-		if ch == '\\\\' && quoted {
+		if ch == '\\' && quoted {
 			escaped = true
 			continue
 		}
@@ -71,9 +76,6 @@ func parseTOMLScalar(raw string) any {
 		}
 		return vals
 	}
-	if strings.HasPrefix(raw, "`") && strings.HasSuffix(raw, "`") && len(raw) >= 2 {
-		return raw[1:len(raw)-1]
-	}
 	if strings.HasPrefix(raw, "\"") && strings.HasSuffix(raw, "\"") {
 		if value, err := strconv.Unquote(raw); err == nil {
 			return value
@@ -92,10 +94,9 @@ func parseTOMLScalar(raw string) any {
 	return raw
 }
 
-// TOMLParse reads the flat TOML subset used by the DNS tunnel clients.
 func TOMLParse(text string) map[string]any {
 	out := map[string]any{}
-	lines := strings.Split(strings.ReplaceAll(text, "\\r", ""), "\\n")
+	lines := strings.Split(strings.ReplaceAll(text, "\r", ""), "\n")
 	for i := 0; i < len(lines); i++ {
 		line := strings.TrimSpace(lines[i])
 		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, "[") {
@@ -153,9 +154,7 @@ func TOMLValue(v any) string {
 
 func validTOMLValue(v any) bool {
 	switch t := v.(type) {
-	case string, bool, int, int64, float64:
-		return true
-	case []string:
+	case string, bool, int, int64, float64, []string:
 		return true
 	case []any:
 		for _, item := range t {
@@ -185,9 +184,9 @@ func validateTOMLOverrides(overrides map[string]any) error {
 
 func TOMLPatch(text string, overrides map[string]any) string {
 	used := map[string]bool{}
-	lines := strings.Split(strings.ReplaceAll(text, "\\r", ""), "\\n")
+	lines := strings.Split(strings.ReplaceAll(text, "\r", ""), "\n")
 	for i, line := range lines {
-		trimmed := strings.TrimLeft(line, " \\t")
+		trimmed := strings.TrimLeft(line, " \t")
 		if trimmed == "" || strings.HasPrefix(trimmed, "#") || strings.HasPrefix(trimmed, "[") {
 			continue
 		}
@@ -201,10 +200,9 @@ func TOMLPatch(text string, overrides map[string]any) string {
 		}
 		if value, ok := overrides[key]; ok {
 			_, comment := splitTOMLComment(trimmed[eq+1:])
-			sep := trimmed[len(strings.TrimRight(trimmed[:eq], " \\t")):eq+1]
+			sep := trimmed[len(key):eq+1]
 			indent := line[:len(line)-len(trimmed)]
-			lines[i] = indent + key + sep + TOMLValue(value)
-			if comment != "" { lines[i] += " " + strings.TrimSpace(comment) }
+			lines[i] = indent + key + sep + TOMLValue(value) + comment
 			used[key] = true
 		}
 	}
@@ -214,12 +212,12 @@ func TOMLPatch(text string, overrides map[string]any) string {
 	}
 	sort.Strings(missing)
 	if len(missing) > 0 {
-		out := strings.TrimRight(strings.Join(lines, "\\n"), "\\r\\n")
-		out += "\\n\\n# --- added by DNSForge ---\\n"
+		out := strings.TrimRight(strings.Join(lines, "\n"), "\r\n")
+		out += "\n\n# --- added by DNSForge ---\n"
 		for _, key := range missing {
-			out += key + " = " + TOMLValue(overrides[key]) + "\\n"
+			out += key + " = " + TOMLValue(overrides[key]) + "\n"
 		}
 		return out
 	}
-	return strings.Join(lines, "\\n")
+	return strings.Join(lines, "\n")
 }
