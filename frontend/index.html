@@ -106,10 +106,19 @@
       <section class="card" id="network-panel">
         <div class="section-head"><div><h2 data-i="network"></h2><p data-i="networkHint"></p></div><span class="section-icon">⌁</span></div>
         <div class="form-grid">
-          <label><span data-i="bindAddress"></span><select id="set-bind"><option value="127.0.0.1">127.0.0.1 (local only)</option><option value="0.0.0.0">0.0.0.0 (LAN)</option></select></label>
-          <label><span data-i="proxyPort"></span><input id="set-port" type="number" value="1080"></label>
-          <label><span data-i="socksUser"></span><input id="set-user" dir="ltr"></label>
-          <label><span data-i="socksPass"></span><input id="set-pass" type="password" dir="ltr"></label>
+          <label><span data-i="bindAddress"></span><select id="set-bind"><option value="127.0.0.1">127.0.0.1 (local only)</option><option value="::1">::1 (local IPv6)</option><option value="0.0.0.0">0.0.0.0 (LAN)</option><option value="::">:: (LAN IPv6)</option></select></label>
+          <label><span data-i="proxyPort"></span><input id="set-port" type="number" min="1" max="65535" value="1080"></label>
+          <label><span data-i="socksUser"></span><input id="set-user" dir="ltr" maxlength="255"></label>
+          <label><span data-i="socksPass"></span><input id="set-pass" type="password" dir="ltr" maxlength="255" placeholder="Leave blank to keep saved password"></label>
+          <label><span data-i="probeCount">Probe count</span><input id="set-probes" type="number" min="1" max="50" value="5"></label>
+          <label><span data-i="probeTimeout">Probe timeout (seconds)</span><input id="set-probe-timeout" type="number" min="1" max="120" value="8"></label>
+          <label><span data-i="downloadSize">Speed test size (KB)</span><input id="set-download-kb" type="number" min="1" max="50000" value="200"></label>
+          <label><span data-i="testConcurrency">Test concurrency</span><input id="set-concurrency" type="number" min="1" max="32" value="3"></label>
+          <label><span data-i="instanceWait">Engine startup timeout (seconds)</span><input id="set-instance-wait" type="number" min="5" max="300" value="75"></label>
+          <label><span data-i="portBase">Engine port base</span><input id="set-port-base" type="number" min="1024" max="60000" value="18100"></label>
+          <label><span data-i="monitorInterval">Monitor interval (seconds)</span><input id="set-monitor-interval" type="number" min="1" max="300" value="5"></label>
+          <label><span data-i="restartLimit">Max restarts per stability window</span><input id="set-restart-max" type="number" min="0" max="20" value="3"></label>
+          <label class="check-label"><input id="set-auto-restart" type="checkbox" checked><span data-i="autoRestart">Automatic engine restart</span></label>
         </div>
         <div class="row form-actions"><button class="green" id="btn-network-save" data-i="saveNetwork"></button><span class="mut small" data-i="networkSecurity"></span></div>
       </section>
