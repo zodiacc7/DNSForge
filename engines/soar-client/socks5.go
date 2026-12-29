@@ -5,7 +5,6 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"net"
 	"sync"
@@ -161,35 +160,18 @@ func relay(a, b net.Conn) {
 			n, err := src.Read(buf)
 			if n > 0 {
 				touch()
-				if _, werr := dst.Write(buf[:n]); werr != nil { return }
+				if _, werr := dst.Write(buf[:n]); werr != nil { break }
 			}
-			if err != nil { return }
+			if err != nil { break }
 		}
+		if cw, ok := dst.(interface{ CloseWrite() error }); ok { _ = cw.CloseWrite() }
 	}
-	wg.Add(2)
-	go func() {
-		defer wg.Done()
-		_, _ = io.Copy(b, a)
-		if cw, ok := b.(interface{ CloseWrite() error }); ok { _ = cw.CloseWrite() }
-	}()
-	go func() {
-		defer wg.Done()
-		_, _ = io.Copy(a, b)
-		if cw, ok := a.(interface{ CloseWrite() error }); ok { _ = cw.CloseWrite() }
-	}()
 	_ = a.SetDeadline(time.Now().Add(2 * time.Minute))
 	_ = b.SetDeadline(time.Now().Add(2 * time.Minute))
+	wg.Add(2)
+	go pump(b, a)
+	go pump(a, b)
 	wg.Wait()
 	_ = a.Close()
 	_ = b.Close()
-	_ = pump
-}
-
-func contains(list []byte, v byte) bool {
-	for _, x := range list {
-		if x == v {
-			return true
-		}
-	}
-	return false
 }
