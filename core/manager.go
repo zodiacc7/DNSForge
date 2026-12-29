@@ -626,6 +626,10 @@ func (m *Manager) runFunnel(only []string, cancel chan struct{}) {
 			}()
 			inst := &Instance{Name: sv.Name, Mode: "test", Status: "starting", startedAt: time.Now()}
 			m.mu.Lock()
+			if isClosed(cancel) {
+				m.mu.Unlock()
+				return
+			}
 			inst.Port = nextPort
 			nextPort++
 			m.instances[sv.Name] = inst
@@ -867,8 +871,12 @@ func (m *Manager) runConnect(mode string, count int, all []Server, cancel chan s
 	startOne := func(sv Server) (*Instance, bool) {
 		inst := &Instance{Name: sv.Name, Port: nextPort, Mode: "run", Status: "starting", startedAt: time.Now()}
 		nextPort++
-		attempted[sv.Name] = true
 		m.mu.Lock()
+		if isClosed(cancel) {
+			m.mu.Unlock()
+			return nil, false
+		}
+		attempted[sv.Name] = true
 		m.instances[sv.Name] = inst
 		ok := m.launch(&sv, inst)
 		if !ok {
@@ -884,7 +892,8 @@ func (m *Manager) runConnect(mode string, count int, all []Server, cancel chan s
 		case isClosed(cancel):
 			inst.Status = "stopped"
 			up = false
-		case inst.Status == "dead" || inst.Status == "failed":
+		case inst.Status == "dead" || inst.Status == "failed" || (inst.proc != nil && inst.proc.ProcessState != nil):
+			inst.Status = "dead"
 			up = false
 		case up:
 			inst.Status = "online"
