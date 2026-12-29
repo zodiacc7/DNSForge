@@ -26,7 +26,7 @@ const I18N = {
     engines:"موتورها و باینری‌ها", logs:"لاگ سرور", show:"نمایش",
     modes:{idle:"خاموش",testing:"در حال تست",connecting:"در حال اتصال",best:"بهترین سرور",multi:"چندسروره"},
     srcCustom:"مسیر دستی", srcEmbedded:"داخل برنامه", srcDev:"clients/ (توسعه)", srcMissing:"پیدا نشد",
-    staleCustom:"⚠️ مسیر دستی ذخیره‌شده وجود ندارد؛ نسخه داخل برنامه استفاده می‌شود",
+    staleCustom:"⚠️ مسیر دستی ذخیره‌شده وجود ندارد؛ نسخه داخل برنامه استفاده می‌شود", staleResult:"نتیجه قدیمی",
     resetEngine:"بازگشت به نسخه داخل برنامه", sureDel:"مطمئنی؟", reasonLbl:"علت:",
     openProxy:"⚠️ سرور با 0.0.0.0 و بدون احراز هویت — پروکسی باز روی شبکه!",
     delQ:"سرور حذف شود؟", multiQ:"چند سرور فعال شود؟", saved:"ذخیره شد",
@@ -51,7 +51,7 @@ const I18N = {
     engines:"Engines & binaries", logs:"Server log", show:"Show",
     modes:{idle:"Idle",testing:"Testing",connecting:"Connecting",best:"Best server",multi:"Multi-server"},
     srcCustom:"custom path", srcEmbedded:"built into DNSForge", srcDev:"clients/ (dev)", srcMissing:"not found",
-    staleCustom:"⚠️ the saved custom path does not exist; the built-in copy is used",
+    staleCustom:"⚠️ the saved custom path does not exist; the built-in copy is used", staleResult:"stale result",
     resetEngine:"use built-in copy", sureDel:"Sure?", reasonLbl:"Reason:",
     openProxy:"⚠️ Server with 0.0.0.0 and no auth — open proxy on your LAN!",
     delQ:"Delete this server?", multiQ:"How many servers?", saved:"Saved",
@@ -217,7 +217,10 @@ function render(){
   (S.servers||[]).forEach(sv=>{
     const r = res[sv.name] || {};
     const inst = (S.instances||[]).find(i=>i.name===sv.name && i.mode==="run");
-    const state = r.alive ? `<span class="badge b-ok">🟢</span>`
+    const testedAt = Number(r.tested_at || S.last_test_ts || 0);
+    const stale = testedAt > 0 && (Date.now()/1000-testedAt) > 900;
+    const state = stale ? `<span class="badge b-warn" title="${esc(t("staleResult"))}: ${esc(ago(testedAt))}">${esc(t("staleResult"))}</span>`
+      : r.alive ? `<span class="badge b-ok">🟢</span>`
       : r.reason ? `<span class="badge b-bad" title="${esc(r.reason)}">🔴</span>
           <div class="mut small" style="white-space:normal">${esc(r.reason)}</div>` : `<span class="badge b-mut">—</span>`;
     const run = inst ? ` <span class="badge ${inst.status==="online"?"b-ok":inst.status==="unhealthy"?"b-warn":"b-bad"}">${inst.status}</span>` : "";
