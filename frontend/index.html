@@ -58,17 +58,24 @@
       </section>
 
       <section class="card" id="servers-panel">
-        <div class="section-head"><div><h2 data-i="servers"></h2><p data-i="serversHint">وضعیت و کیفیت اتصال سرورها</p></div><div class="row"><span class="section-count" data-i="serverList">SERVER LIST</span><button class="red" id="btn-delete-all" data-i="deleteAll"></button></div></div>
+        <div class="section-head"><div><h2 data-i="servers"></h2><p data-i="serversHint">وضعیت و کیفیت اتصال سرورها</p></div><div class="row"><span class="section-count" id="server-count"></span></div></div>
         <div class="row table-controls">
           <input id="server-filter" type="search" data-placeholder-i="filterServers" placeholder="جستجوی سرورها">
-          <select id="server-sort" aria-label="Sort servers">
+          <label class="sort-label"><span data-i="sortBy"></span><select id="server-sort" aria-label="Sort servers">
             <option value="name" data-i="sortName">نام</option>
             <option value="latency" data-i="sortLatency">کمترین تأخیر</option>
             <option value="speed" data-i="sortSpeed">بیشترین سرعت</option>
-          </select>
+          </select></label>
+        </div>
+        <div class="bulk-bar" id="bulk-bar" style="display:none">
+          <span class="bulk-count"><b id="bulk-count">0</b> <span data-i="selectedN"></span></span>
+          <select id="bulk-resolver" aria-label="Resolver for selected"></select>
+          <button class="green small" id="btn-bulk-resolver" data-i="applyResolver"></button>
+          <button class="red small" id="btn-bulk-delete" data-i="deleteSelected"></button>
+          <button class="small" id="btn-bulk-clear" data-i="clearSelection"></button>
         </div>
         <div class="table-wrap"><table id="tbl"><thead><tr>
-          <th data-i="colServer"></th><th data-i="colEngine"></th><th data-i="colDomains"></th><th data-i="colState"></th><th data-i="colLat"></th><th data-i="colLoss"></th><th data-i="colSpeed"></th><th data-i="colRes"></th><th></th>
+          <th class="col-check"><input type="checkbox" id="select-all" title="Select all"></th><th data-i="colServer"></th><th class="col-engine" data-i="colEngine"></th><th class="col-domains" data-i="colDomains"></th><th data-i="colState"></th><th class="col-lat" data-i="colLat"></th><th class="col-loss" data-i="colLoss"></th><th class="col-speed" data-i="colSpeed"></th><th class="col-res" data-i="colRes"></th><th class="col-actions" data-i="colActions"></th>
         </tr></thead><tbody id="tbody"></tbody></table></div>
         <div class="mut small empty-state" id="no-results" style="display:none" data-i="noresults"></div>
       </section>
@@ -102,10 +109,10 @@
         <div class="row form-actions"><span class="mut small" data-i="resolverNote"></span></div>
       </section>
 
-      <details class="card" id="engines-panel">
-        <summary><span data-i="engines"></span><span class="mut small" data-i="engineManageHint">مدیریت موتور‌ها و فایل‌های اجرایی</span></summary>
+      <section class="card" id="engines-panel">
+        <div class="section-head"><div><h2 data-i="engines"></h2><p data-i="engineManageHint">مدیریت موتور‌ها و فایل‌های اجرایی</p></div><span class="section-icon">⚙</span></div>
         <div id="engines-rows"></div>
-      </details>
+      </section>
 
       <section class="card" id="logs-panel">
         <div class="section-head"><div><h2 data-i="logs"></h2><p data-i="logsHint">گزارش اجرای موتور انتخاب‌شده</p></div><span class="section-icon">≡</span></div>
@@ -118,22 +125,29 @@
       </section>
       <section class="card" id="network-panel">
         <div class="section-head"><div><h2 data-i="network"></h2><p data-i="networkHint"></p></div><span class="section-icon">⌁</span></div>
+        <div class="settings-group"><h3 class="group-title" data-i="groupProxy"></h3>
         <div class="form-grid">
           <label><span data-i="bindAddress"></span><select id="set-bind"><option value="127.0.0.1">127.0.0.1 (local only)</option><option value="::1">::1 (local IPv6)</option><option value="0.0.0.0">0.0.0.0 (LAN)</option><option value="::">:: (LAN IPv6)</option></select></label>
           <label><span data-i="proxyPort"></span><input id="set-port" type="number" min="1" max="65535" value="1080"></label>
           <label><span data-i="socksUser"></span><input id="set-user" dir="ltr" maxlength="255"></label>
           <label><span data-i="socksPass"></span><input id="set-pass" type="password" dir="ltr" maxlength="255" placeholder="Leave blank to keep saved password"></label>
           <label class="check-label"><input id="clear-socks-auth" type="checkbox"><span data-i="clearSocksAuth">Clear saved SOCKS credentials</span></label>
+        </div></div>
+        <div class="settings-group"><h3 class="group-title" data-i="groupTest"></h3>
+        <div class="form-grid">
           <label><span data-i="probeCount">Probe count</span><input id="set-probes" type="number" min="1" max="50" value="5"></label>
           <label><span data-i="probeTimeout">Probe timeout (seconds)</span><input id="set-probe-timeout" type="number" min="1" max="120" value="8"></label>
           <label><span data-i="downloadSize">Speed test size (KB)</span><input id="set-download-kb" type="number" min="1" max="50000" value="200"></label>
           <label><span data-i="testConcurrency">Test concurrency</span><input id="set-concurrency" type="number" min="1" max="32" value="3"></label>
+        </div></div>
+        <div class="settings-group"><h3 class="group-title" data-i="groupEngine"></h3>
+        <div class="form-grid">
           <label><span data-i="instanceWait">Engine startup timeout (seconds)</span><input id="set-instance-wait" type="number" min="5" max="300" value="75"></label>
           <label><span data-i="portBase">Engine port base</span><input id="set-port-base" type="number" min="1024" max="60000" value="18100"></label>
           <label><span data-i="monitorInterval">Monitor interval (seconds)</span><input id="set-monitor-interval" type="number" min="1" max="300" value="5"></label>
           <label><span data-i="restartLimit">Max restarts per stability window</span><input id="set-restart-max" type="number" min="0" max="20" value="3"></label>
           <label class="check-label"><input id="set-auto-restart" type="checkbox" checked><span data-i="autoRestart">Automatic engine restart</span></label>
-        </div>
+        </div></div>
         <div class="row form-actions"><button class="green" id="btn-network-save" data-i="saveNetwork"></button><span class="mut small" data-i="networkSecurity"></span></div>
       </section>
       <footer class="footer">DNSForge <span>•</span> <span data-i="footerText">مدیریت هوشمند تونل‌های DNS</span></footer>

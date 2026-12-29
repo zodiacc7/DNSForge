@@ -3,14 +3,15 @@
 "use strict";
 
 const $ = id => document.getElementById(id);
-let S = null, lang = "fa", editing = null, resolverSets = [], deleteAllArmed = false, pendingDelete = null;
+let S = null, lang = "fa", editing = null, resolverSets = [], pendingDelete = null;
 let theme = localStorage.getItem("dnsforge-theme") === "light" ? "light" : "dark";
 let serverTableSig = "", logOptionsSig = "", refreshBusy = false;
 let logRaw = "", logViewName = "", logViewAll = false, logRefreshBusy = false;
+let selected = new Set(); // server names checked for bulk actions
 
 const I18N = {
   fa: {
-    themeDark:"تیره", themeLight:"روشن", network:"اشتراک شبکه", networkHint:"تنظیم SOCKS5 برای دسترسی دستگاه‌های شبکه محلی.", bindAddress:"آدرس اتصال", proxyPort:"پورت", socksUser:"نام کاربری SOCKS5", socksPass:"رمز عبور SOCKS5", saveNetwork:"ذخیره تنظیمات شبکه", networkSecurity:"برای اشتراک LAN هر دو مشخصه احراز هویت اجباری است.", clearSocksAuth:"حذف مشخصات ذخیره‌شده SOCKS5", probeCount:"تعداد Probe", probeTimeout:"مهلت هر Probe (ثانیه)", downloadSize:"حجم تست سرعت (KB)", testConcurrency:"تعداد تست هم‌زمان", instanceWait:"مهلت راه‌اندازی موتور (ثانیه)", portBase:"پورت پایه موتور", monitorInterval:"فاصله بررسی سلامت (ثانیه)", restartLimit:"حداکثر ریستارت در هر بازه پایداری", autoRestart:"راه‌اندازی مجدد خودکار موتور", deleteAll:"حذف همه سرورها", showAll:"نمایش همه", resolverSet:"مجموعه Resolver", loadSet:"بارگذاری", saveSet:"ذخیره مجموعه", deleteSet:"حذف مجموعه", legacyResolvers:"Resolverهای قدیمی",
+    themeDark:"تیره", themeLight:"روشن", selectAll:"انتخاب همه", selectedN:"مورد انتخاب شده", applyResolver:"اعمال ریزولور", deleteSelected:"حذف انتخاب‌شده", clearSelection:"لغو انتخاب", sortBy:"چینش کانفیگ‌ها بر اساس:", testingNow:"در حال تست", colActions:"عملیات", groupProxy:"پراکسی محلی", groupTest:"تست کانفیگ‌ها", groupEngine:"موتورها و پایداری", chooseResolver:"ریزولور را انتخاب کن", pickServers:"اول کانفیگ‌ها را انتخاب کن", bulkDone:"انجام شد", bulkFailed:"ناموفق", network:"تنظیمات", networkHint:"تنظیم SOCKS5 برای دسترسی دستگاه‌های شبکه محلی.", bindAddress:"آدرس اتصال", proxyPort:"پورت", socksUser:"نام کاربری SOCKS5", socksPass:"رمز عبور SOCKS5", saveNetwork:"ذخیره تنظیمات شبکه", networkSecurity:"برای اشتراک LAN هر دو مشخصه احراز هویت اجباری است.", clearSocksAuth:"حذف مشخصات ذخیره‌شده SOCKS5", probeCount:"تعداد Probe", probeTimeout:"مهلت هر Probe (ثانیه)", downloadSize:"حجم تست سرعت (KB)", testConcurrency:"تعداد تست هم‌زمان", instanceWait:"مهلت راه‌اندازی موتور (ثانیه)", portBase:"پورت پایه موتور", monitorInterval:"فاصله بررسی سلامت (ثانیه)", restartLimit:"حداکثر ریستارت در هر بازه پایداری", autoRestart:"راه‌اندازی مجدد خودکار موتور", deleteAll:"حذف همه سرورها", showAll:"نمایش همه", resolverSet:"مجموعه Resolver", loadSet:"بارگذاری", saveSet:"ذخیره مجموعه", deleteSet:"حذف مجموعه", legacyResolvers:"Resolverهای قدیمی",
     test:"تست هوشمند", best:"اتصال بهترین سرور", multi:"اتصال چندسروره", stop:"قطع همه",
     multiNote:"اتصال‌های جدید بین تونل‌ها توزیع می‌شوند؛ پهنای‌باند یک اتصال واحد با هم جمع نمی‌شود.",
     soarKeyHint:"Base64 Ed25519 public key (32 bytes)",
@@ -35,7 +36,7 @@ const I18N = {
     preview:"(حالت پیش‌نمایش مرورگر — داده قلابی)", noLog:"(لاگی موجود نیست)",
   },
   en: {
-    themeDark:"Dark", themeLight:"Light", network:"LAN sharing", networkHint:"Configure the local SOCKS5 endpoint for LAN devices.", bindAddress:"Bind address", proxyPort:"Port", socksUser:"SOCKS5 username", socksPass:"SOCKS5 password", saveNetwork:"Save network settings", networkSecurity:"Both credentials are required for LAN sharing.", clearSocksAuth:"Clear saved SOCKS5 credentials", probeCount:"Probe count", probeTimeout:"Probe timeout (seconds)", downloadSize:"Speed test size (KB)", testConcurrency:"Test concurrency", instanceWait:"Engine startup timeout (seconds)", portBase:"Engine port base", monitorInterval:"Monitor interval (seconds)", restartLimit:"Max restarts per stability window", autoRestart:"Automatic engine restart", deleteAll:"Delete all servers", showAll:"Show all", resolverSet:"Resolver set", loadSet:"Load", saveSet:"Save set", deleteSet:"Delete set", legacyResolvers:"Legacy resolvers",
+    themeDark:"Dark", themeLight:"Light", selectAll:"Select all", selectedN:"selected", applyResolver:"Apply resolver", deleteSelected:"Delete selected", clearSelection:"Clear selection", sortBy:"Sort configs by:", testingNow:"Testing", colActions:"Actions", groupProxy:"Local proxy", groupTest:"Config testing", groupEngine:"Engines & stability", chooseResolver:"Choose a resolver", pickServers:"Select configs first", bulkDone:"Done", bulkFailed:"Failed", network:"Settings", networkHint:"Configure the local SOCKS5 endpoint for LAN devices.", bindAddress:"Bind address", proxyPort:"Port", socksUser:"SOCKS5 username", socksPass:"SOCKS5 password", saveNetwork:"Save network settings", networkSecurity:"Both credentials are required for LAN sharing.", clearSocksAuth:"Clear saved SOCKS5 credentials", probeCount:"Probe count", probeTimeout:"Probe timeout (seconds)", downloadSize:"Speed test size (KB)", testConcurrency:"Test concurrency", instanceWait:"Engine startup timeout (seconds)", portBase:"Engine port base", monitorInterval:"Monitor interval (seconds)", restartLimit:"Max restarts per stability window", autoRestart:"Automatic engine restart", deleteAll:"Delete all servers", showAll:"Show all", resolverSet:"Resolver set", loadSet:"Load", saveSet:"Save set", deleteSet:"Delete set", legacyResolvers:"Legacy resolvers",
     test:"Smart test", best:"Connect best", multi:"Multi-server", stop:"Stop all",
     multiNote:"New TCP connections are distributed across tunnels; one transfer is not bandwidth-aggregated.",
     soarKeyHint:"Base64 Ed25519 public key (32 bytes)",
@@ -99,7 +100,7 @@ function mockState(){
   });
   return {
     mode:"multi", busy:false, mode_detail:"2 instance(s) up — balancer on 127.0.0.1:1080",
-    test_progress:"", last_test_ts: Date.now()/1000 - 120, version:"preview",
+    testing_servers:[], test_progress:"", last_test_ts: Date.now()/1000 - 120, version:"preview",
     servers:[ mk("demo-turbo","masterdns",["t1.demo.test"]),
       mk("demo-normal","masterdns",["t2.demo.test"]),
       mk("demo-lossy","cottendns",["t3.demo.test"]),
@@ -258,7 +259,7 @@ function render(){
   } else $("open-proxy-warning").style.display="none";
 
   const res = S.results || {};
-  const tableSig = JSON.stringify({servers:S.servers||[],results:res,instances:(S.instances||[]).filter(i=>i.mode==="run"),lang});
+  const tableSig = JSON.stringify({servers:S.servers||[],results:res,instances:(S.instances||[]).filter(i=>i.mode==="run"),testing:S.testing_servers||[],lang});
   if (tableSig !== serverTableSig) {
   const tb = $("tbody"); tb.innerHTML="";
   (S.servers||[]).forEach(sv=>{
@@ -271,27 +272,29 @@ function render(){
       : r.reason ? `<span class="badge b-bad" title="${esc(r.reason)}">${esc(t("statusFailed"))}</span>
           <div class="mut small" style="white-space:normal">${esc(r.reason)}</div>` : `<span class="badge b-mut">${esc(t("statusUnknown"))}</span>`;
     const run = inst ? ` <span class="badge ${inst.status==="online"?"b-ok":inst.status==="unhealthy"?"b-warn":"b-bad"}">${inst.status}</span>` : "";
+    const isSel = selected.has(sv.name);
+    const testingNow = (S.testing_servers||[]).includes(sv.name);
     const tr = document.createElement("tr");
     tr.dataset.name=String(sv.name||"").toLowerCase();
     tr.dataset.engine=String(sv.engine_label||sv.engine||"").toLowerCase();
     tr.dataset.latency=String(Number(r.median_ms ?? inst?.median_ms ?? Number.POSITIVE_INFINITY));
     tr.dataset.speed=String(Number(r.speed_bps ?? inst?.speed_bps ?? 0));
+    tr.classList.toggle("is-testing", testingNow);
     tr.innerHTML = `
-      <td><b>${esc(sv.name)}</b>${sv.has_key?"":` <span class="badge b-bad">${esc(t("noKey"))}</span>`}</td>
-      <td><span class="badge b-mut">${esc(sv.engine_label||sv.engine)}</span></td>
-      <td class="mut small" style="white-space:normal">${(sv.domains||[]).map(esc).join("<br>")||"—"}${sv.resolver_set_missing?`<div><span class="badge b-warn">${esc(t("missingResolverSet"))}</span></div>`:""}</td>
+      <td class="col-check"><input type="checkbox" data-select="${esc(sv.name)}" aria-label="${esc(sv.name)}" ${isSel?"checked":""}></td>
+      <td><b>${esc(sv.name)}</b>${sv.has_key?"":` <span class="badge b-bad">${esc(t("noKey"))}</span>`}${testingNow?` <span class="badge b-info">${esc(t("testingNow"))}</span>`:""}</td>
+      <td class="col-engine"><span class="badge b-mut">${esc(sv.engine_label||sv.engine)}</span></td>
+      <td class="col-domains mut small">${(sv.domains||[]).map(esc).join("<br>")||"—"}${sv.resolver_set_missing?`<div><span class="badge b-warn">${esc(t("missingResolverSet"))}</span></div>`:""}</td>
       <td>${state}${run}</td>
-      <td>${fmtMs(r.median_ms ?? inst?.median_ms)}</td>
-      <td>${r.loss_pct!=null?r.loss_pct+"%":"—"}</td>
-      <td>${fmtSp(r.speed_bps ?? inst?.speed_bps)}</td>
-      <td class="small">${r.resolvers_alive!=null?`${r.resolvers_alive}/${r.resolvers_total}`:(sv.resolvers_count||"—")}</td>
-      <td>${spark(r.latencies)}
-        <select class="small server-resolver" data-resolver="${esc(sv.name)}" title="${esc(t("resolverSet"))}">
+      <td class="col-lat"><div>${fmtMs(r.median_ms ?? inst?.median_ms)}</div>${spark(r.latencies)}</td>
+      <td class="col-loss">${r.loss_pct!=null?r.loss_pct+"%":"—"}</td>
+      <td class="col-speed">${fmtSp(r.speed_bps ?? inst?.speed_bps)}</td>
+      <td class="col-res">
+        <select class="small server-resolver" data-resolver="${esc(sv.name)}" title="${esc(t("resolverSet"))}" aria-label="${esc(t("resolverSet"))}">
           <option value="">Default</option>${resolverSets.map(x=>`<option value="${esc(x.name)}" ${sv.resolver_set===x.name?"selected":""}>${esc(x.name)}</option>`).join("")}
         </select>
-        <button class="small" data-test="${esc(sv.name)}" title="${esc(t("test"))}">▶</button>
-        <button class="small" data-log="${esc(sv.name)}" title="${esc(t("logButton"))}">${esc(t("logButton"))}</button>
-        <button class="small" data-del="${esc(sv.name)}" title="${esc(t("deleteButton"))}">🗑</button></td>`;
+        <div class="mut small">${r.resolvers_alive!=null?`${r.resolvers_alive}/${r.resolvers_total}`:(sv.resolvers_count||"—")}</div></td>
+      <td class="col-actions"><button class="small" data-test="${esc(sv.name)}" title="${esc(t("test"))}">▶</button> <button class="small" data-del="${esc(sv.name)}" title="${esc(t("deleteButton"))}">🗑</button></td>`;
     tb.appendChild(tr);
   });
   serverTableSig = tableSig;
@@ -350,6 +353,27 @@ function applyServerFilters(){
   visible.forEach(row=>tbody.appendChild(row));
   $("no-results").style.display=visible.length?"none":"block";
   if(!visible.length)$("no-results").textContent=q?t("noFilterResults"):t("noresults");
+  $("server-count").textContent=`${visible.length} / ${rows.length}`;
+  syncSelectionUI();
+}
+
+// ---------------- server selection (bulk actions) ----------------
+function rowCheckboxes(visibleOnly){
+  return [...$("tbody").querySelectorAll("tr")]
+    .filter(r=>!visibleOnly || r.style.display!=="none")
+    .map(r=>r.querySelector("input[data-select]")).filter(Boolean);
+}
+function syncSelectionUI(){
+  const names=new Set((S?.servers||[]).map(sv=>sv.name));
+  for(const n of [...selected]) if(!names.has(n)) selected.delete(n);
+  rowCheckboxes(false).forEach(cb=>{ cb.checked=selected.has(cb.dataset.select); });
+  const vis=rowCheckboxes(true);
+  const on=vis.filter(cb=>cb.checked).length;
+  const all=$("select-all");
+  all.checked=vis.length>0 && on===vis.length;
+  all.indeterminate=on>0 && on<vis.length;
+  $("bulk-count").textContent=String(selected.size);
+  $("bulk-bar").style.display=selected.size?"flex":"none";
 }
 $("server-filter").addEventListener("input",applyServerFilters);
 $("server-sort").addEventListener("change",applyServerFilters);
@@ -445,7 +469,7 @@ $("btn-multi").onclick = async ()=>{
   const n = parseInt($("multi-count").value, 10) || 2;
   const r = await apiCall("connectMulti",n); toast(r.msg||r.error||(r.ok?t("done"):t("saveFailed"))); };
 $("btn-stop").onclick = async ()=>{ const r = await apiCall("stopAll"); toast(r.msg||r.error||(r.ok?t("done"):t("saveFailed"))); };
-$("btn-lang").onclick = ()=>{ lang = lang==="fa" ? "en" : "fa"; applyLang(); render(); };
+$("btn-lang").onclick = ()=>{ lang = lang==="fa" ? "en" : "fa"; applyLang(); renderResolverSetOptions(); render(); };
 $("btn-theme").onclick = ()=>{ theme = theme==="dark" ? "light" : "dark"; localStorage.setItem("dnsforge-theme",theme); applyTheme(); };
 $("sv-engine").addEventListener("change", syncEngineForm);
 
@@ -469,6 +493,18 @@ $("btn-sv-save").onclick = async ()=>{
   if (r.ok){ resetForm(); refresh(); }
 };
 $("btn-sv-cancel").onclick = ()=> resetForm();
+document.addEventListener("change", e=>{
+  const el=e.target;
+  if(el?.id==="select-all"){
+    rowCheckboxes(true).forEach(cb=>{ if(el.checked) selected.add(cb.dataset.select); else selected.delete(cb.dataset.select); });
+    syncSelectionUI();
+    return;
+  }
+  if(el?.matches?.("input[data-select]")){
+    if(el.checked) selected.add(el.dataset.select); else selected.delete(el.dataset.select);
+    syncSelectionUI();
+  }
+});
 function resetForm(){
   ["sv-name","sv-domains","sv-key"].forEach(id=>$(id).value="");
   $("sv-name").disabled=false; $("sv-engine").disabled=false;
@@ -504,12 +540,18 @@ $("btn-delete-cancel").onclick=()=>{
 };
 $("btn-delete-confirm").onclick=async()=>{
   if(!pendingDelete)return;
-  const name=pendingDelete;
+  const names=Array.isArray(pendingDelete)?pendingDelete:[pendingDelete];
   pendingDelete=null;
   $("delete-modal").style.display="none";
-  const r=await apiCall("deleteServer",name);
-  toast(r.msg||r.error||(r.ok?t("done"):t("saveFailed")));
-  if(r.ok)serverTableSig="";
+  const failed=[];let last=null;
+  for(const n of names){
+    const r=await apiCall("deleteServer",n);
+    last=r;
+    if(r?.ok) selected.delete(n); else failed.push(`${n}: ${r?.msg||r?.error||""}`.trim());
+  }
+  if(names.length===1) toast(last?.msg||last?.error||(last?.ok?t("done"):t("saveFailed")));
+  else toast(`${t("bulkDone")}: ${names.length-failed.length}/${names.length}${failed.length?` — ${t("bulkFailed")}: ${failed.join(" | ")}`:""}`);
+  serverTableSig="";
   refresh();
 };
 $("btn-resolvers-save").onclick = async ()=>{ const r=await apiCall("saveResolvers",$("global-resolvers").value); toast(r.msg||r.error||(r.ok?t("done"):t("saveFailed"))); };
@@ -522,9 +564,27 @@ $("btn-log-all").onclick=async()=>{
 };
 $("log-filter").addEventListener("input",applyLogFilter);
 $("log-auto-refresh").addEventListener("change",()=>{if($("log-auto-refresh").checked)refreshLogs();});
-$("btn-delete-all").onclick=async()=>{
- if(!deleteAllArmed){deleteAllArmed=true;$("btn-delete-all").textContent=lang==="fa"?"برای تأیید دوباره کلیک کن":"Click again to confirm";setTimeout(()=>{deleteAllArmed=false;$("btn-delete-all").textContent=t("deleteAll");},4000);return;}
- deleteAllArmed=false;const r=await apiCall("deleteAllServers",);$("btn-delete-all").textContent=t("deleteAll");toast(r.msg||r.error||(r.ok?t("done"):t("saveFailed")));if(r.ok)refresh();
+$("btn-bulk-clear").onclick=()=>{ selected.clear(); syncSelectionUI(); };
+$("btn-bulk-delete").onclick=()=>{
+  if(!selected.size){toast(t("pickServers"));return;}
+  pendingDelete=[...selected];
+  $("delete-modal-name").textContent=pendingDelete.join(", ");
+  $("delete-modal").style.display="grid";
+  $("btn-delete-confirm").focus();
+};
+$("btn-bulk-resolver").onclick=async()=>{
+  const sel=$("bulk-resolver");
+  if(!selected.size){toast(t("pickServers"));return;}
+  if(sel.selectedIndex===0){toast(t("chooseResolver"));return;}
+  const names=[...selected];
+  const failed=[];
+  for(const n of names){
+    const r=await apiCall("setServerResolver",n,sel.value);
+    if(!r?.ok) failed.push(n);
+  }
+  toast(`${t("bulkDone")}: ${names.length-failed.length}/${names.length}${failed.length?` — ${t("bulkFailed")}: ${failed.join(", ")}`:""}`);
+  serverTableSig="";
+  refresh();
 };
 $("btn-resolver-set-save").onclick=async()=>{
  const r=await apiCall("saveResolverSet",$("resolver-set-name").value,$("resolver-set-text").value);toast(r.msg||r.error||(r.ok?t("done"):t("saveFailed")));
@@ -574,7 +634,6 @@ document.addEventListener("change", async e=>{
 });
 document.addEventListener("click", async e=>{
   const d = e.target?.dataset || {};
-  if (d.log){ logViewAll=false; logViewName=d.log; $("log-server").value=d.log; await refreshLogs(); if(!logRaw)$("log-out").textContent=t("noLog"); }
   if (d.test){ const r=await apiCall("testServer",d.test); toast(r.msg||r.error||(r.ok?t("done"):t("saveFailed"))); }
   if (d.del){
     pendingDelete = d.del;
@@ -602,6 +661,7 @@ document.addEventListener("click", async e=>{
 });
 
 function renderResolverSetOptions(){
+ $("bulk-resolver").innerHTML='<option value="" disabled selected>'+esc(t("chooseResolver"))+'</option><option value="">Default</option>'+resolverSets.map(x=>'<option value="'+esc(x.name)+'">'+esc(x.name)+'</option>').join("");
  $("resolver-set-list").innerHTML='<option value="">New resolver set</option>'+resolverSets.map(x=>'<option value="'+esc(x.name)+'">'+esc(x.name)+'</option>').join("");
  $("sv-resolver-set").innerHTML='<option value="">Default</option>'+resolverSets.map(x=>'<option value="'+esc(x.name)+'">'+esc(x.name)+'</option>').join("");
 }
@@ -614,6 +674,7 @@ function setView(target){
  else show(target);
  document.querySelectorAll(".nav-link").forEach(a=>a.classList.toggle("active",a.getAttribute("href")==="#"+target));
  const active=document.querySelector(".nav-link.active [data-i]");if(active)document.querySelector(".crumb b").textContent=active.textContent;
+ document.querySelector(".content").classList.toggle("scrollable", target!=="overview");
 }
 document.querySelectorAll(".nav-link").forEach(a=>a.addEventListener("click",e=>{e.preventDefault();setView(a.getAttribute("href").slice(1));}));
 applyLang();loadResolverSets();setView("overview");

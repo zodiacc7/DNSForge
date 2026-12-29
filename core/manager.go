@@ -50,7 +50,8 @@ type Manager struct {
 	detail          string
 	progress        string
 	progressPercent int
-	cancel          chan struct{} // of the running operation; closed by StopAll
+	testing         map[string]bool // servers whose tunnel probe is running now
+	cancel          chan struct{}   // of the running operation; closed by StopAll
 	results         map[string]map[string]any
 	lastTest        float64
 	instances       map[string]*Instance
@@ -100,6 +101,7 @@ type State struct {
 	Busy            bool                      `json:"busy"`
 	Progress        string                    `json:"test_progress"`
 	ProgressPercent int                       `json:"test_progress_percent"`
+	TestingServers  []string                  `json:"testing_servers"`
 	LastTest        float64                   `json:"last_test_ts"`
 	Servers         []Server                  `json:"servers"`
 	Instances       []*Instance               `json:"instances"`
@@ -126,6 +128,12 @@ func (m *Manager) State() State {
 		Progress: m.progress, ProgressPercent: m.progressPercent, LastTest: m.lastTest,
 		Results: m.results, Version: Version,
 	}
+	for name, on := range m.testing {
+		if on {
+			st.TestingServers = append(st.TestingServers, name)
+		}
+	}
+	sort.Strings(st.TestingServers)
 	if m.balancer != nil {
 		st.Balancer = m.balancer.State()
 		// the healthy set is derived from the instances, not from traffic
@@ -670,6 +678,7 @@ func (m *Manager) StartTest(only []string) (bool, string) {
 	}
 	m.busy = true
 	m.mode, m.detail, m.progress, m.progressPercent = "testing", "smart test", "", 0
+	m.testing = map[string]bool{}
 	m.cancel = make(chan struct{})
 	cancel := m.cancel
 	m.opWG.Add(1)
@@ -806,6 +815,8 @@ func (m *Manager) runFunnel(only []string, cancel chan struct{}) {
 		go func(sv Server) {
 			defer wg.Done()
 			defer func() { <-sem }()
+			m.setTesting(sv.Name, true)
+			defer m.setTesting(sv.Name, false)
 			defer func() {
 				phase2Mu.Lock()
 				phase2Done++
@@ -995,6 +1006,20 @@ func (m *Manager) stopTestInstances() {
 		if i.Mode == "test" {
 			m.stopInstance(n)
 		}
+	}
+}
+
+// setTesting marks a server whose tunnel probe is running, so the UI can show it.
+func (m *Manager) setTesting(name string, on bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.testing == nil {
+		m.testing = map[string]bool{}
+	}
+	if on {
+		m.testing[name] = true
+	} else {
+		delete(m.testing, name)
 	}
 }
 
