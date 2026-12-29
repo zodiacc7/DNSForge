@@ -462,6 +462,8 @@ func (m *Manager) BeginDeleteServer(name string) bool {
 	if m.busy || m.deleting || m.closing || m.stopping { return false }
 	m.deleting = true
 	m.stopInstance(name)
+	m.mu.Unlock()
+	m.restartWG.Wait()
 	return true
 }
 
@@ -514,6 +516,7 @@ func (m *Manager) StopAll() bool {
 	if running { m.detail = msgStopping } else { m.mode, m.detail = "idle", "stopped" }
 	m.mu.Unlock()
 	m.opWG.Wait()
+	m.restartWG.Wait()
 	m.mu.Lock()
 	m.busy = false
 	m.mode = "idle"
@@ -1179,10 +1182,12 @@ func (m *Manager) startRestart(name string, old *Instance) {
 		return
 	}
 	m.monWG.Add(1)
+	m.restartWG.Add(1)
 	m.monMu.Unlock()
 	m.mu.Unlock()
 	go func() {
 		defer m.monWG.Done()
+		defer m.restartWG.Done()
 		m.restartInstance(name, old)
 	}()
 }
