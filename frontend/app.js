@@ -26,7 +26,7 @@ const I18N = {
     engines:"موتورها و باینری‌ها", logs:"لاگ سرور", show:"نمایش",
     modes:{idle:"خاموش",testing:"در حال تست",connecting:"در حال اتصال",best:"بهترین سرور",multi:"چندسروره"},
     srcCustom:"مسیر دستی", srcEmbedded:"داخل برنامه", srcDev:"clients/ (توسعه)", srcMissing:"پیدا نشد",
-    staleCustom:"⚠️ مسیر دستی ذخیره‌شده وجود ندارد؛ نسخه داخل برنامه استفاده می‌شود", staleResult:"نتیجه قدیمی", logButton:"لاگ", editButton:"ویرایش", deleteButton:"حذف", deleteConfirmTitle:"حذف سرور", cancelDelete:"انصراف", confirmDelete:"حذف قطعی", saveButton:"ذخیره", browseButton:"انتخاب فایل", noKey:"بدون کلید", notUsedSoar:"برای Soar استفاده نمی‌شود",
+    staleCustom:"⚠️ مسیر دستی ذخیره‌شده وجود ندارد؛ نسخه داخل برنامه استفاده می‌شود", staleResult:"نتیجه قدیمی", filterServers:"جستجوی سرورها...", sortName:"نام", sortLatency:"کمترین تأخیر", sortSpeed:"بیشترین سرعت", noFilterResults:"موردی پیدا نشد", logButton:"لاگ", editButton:"ویرایش", deleteButton:"حذف", deleteConfirmTitle:"حذف سرور", cancelDelete:"انصراف", confirmDelete:"حذف قطعی", saveButton:"ذخیره", browseButton:"انتخاب فایل", noKey:"بدون کلید", notUsedSoar:"برای Soar استفاده نمی‌شود",
     resetEngine:"بازگشت به نسخه داخل برنامه", sureDel:"مطمئنی؟", reasonLbl:"علت:",
     openProxy:"⚠️ سرور با 0.0.0.0 و بدون احراز هویت — پروکسی باز روی شبکه!",
     delQ:"سرور حذف شود؟", multiQ:"چند سرور فعال شود؟", saved:"ذخیره شد",
@@ -51,7 +51,7 @@ const I18N = {
     engines:"Engines & binaries", logs:"Server log", show:"Show",
     modes:{idle:"Idle",testing:"Testing",connecting:"Connecting",best:"Best server",multi:"Multi-server"},
     srcCustom:"custom path", srcEmbedded:"built into DNSForge", srcDev:"clients/ (dev)", srcMissing:"not found",
-    staleCustom:"⚠️ the saved custom path does not exist; the built-in copy is used", staleResult:"stale result", logButton:"log", editButton:"edit", deleteButton:"delete", deleteConfirmTitle:"Delete server", cancelDelete:"Cancel", confirmDelete:"Delete permanently", saveButton:"save", browseButton:"Browse", noKey:"no key", notUsedSoar:"Not used by Soar",
+    staleCustom:"⚠️ the saved custom path does not exist; the built-in copy is used", staleResult:"stale result", filterServers:"Search servers...", sortName:"Name", sortLatency:"Lowest latency", sortSpeed:"Highest speed", noFilterResults:"No matching servers", logButton:"log", editButton:"edit", deleteButton:"delete", deleteConfirmTitle:"Delete server", cancelDelete:"Cancel", confirmDelete:"Delete permanently", saveButton:"save", browseButton:"Browse", noKey:"no key", notUsedSoar:"Not used by Soar",
     resetEngine:"use built-in copy", sureDel:"Sure?", reasonLbl:"Reason:",
     openProxy:"⚠️ Server with 0.0.0.0 and no auth — open proxy on your LAN!",
     delQ:"Delete this server?", multiQ:"How many servers?", saved:"Saved",
@@ -164,6 +164,7 @@ function applyLang(){
   });
   const pb = document.getElementById("preview-banner"); if (pb) pb.textContent = t("preview");
   const title = $("t-title"); if (title) title.textContent = "DNSForge";
+  document.querySelectorAll("[data-placeholder-i]").forEach(el=>{ el.placeholder=t(el.dataset.placeholderI); });
   document.querySelectorAll("button, input, select, textarea").forEach(el=>{
     if (el._i) el.placeholder = el._i[lang] ?? el.placeholder;
   });
@@ -225,6 +226,10 @@ function render(){
           <div class="mut small" style="white-space:normal">${esc(r.reason)}</div>` : `<span class="badge b-mut">—</span>`;
     const run = inst ? ` <span class="badge ${inst.status==="online"?"b-ok":inst.status==="unhealthy"?"b-warn":"b-bad"}">${inst.status}</span>` : "";
     const tr = document.createElement("tr");
+    tr.dataset.name=String(sv.name||"").toLowerCase();
+    tr.dataset.engine=String(sv.engine_label||sv.engine||"").toLowerCase();
+    tr.dataset.latency=String(Number(r.median_ms ?? inst?.median_ms ?? Number.POSITIVE_INFINITY));
+    tr.dataset.speed=String(Number(r.speed_bps ?? inst?.speed_bps ?? 0));
     tr.innerHTML = `
       <td><b>${esc(sv.name)}</b>${sv.has_key?"":` <span class="badge b-bad">${esc(t("noKey"))}</span>`}</td>
       <td><span class="badge b-mut">${esc(sv.engine_label||sv.engine)}</span></td>
@@ -242,7 +247,7 @@ function render(){
   });
   serverTableSig = tableSig;
   }
-  $("no-results").style.display = (S.servers||[]).length ? "none" : "block";
+  applyServerFilters();
   // selects
   const enames = Object.keys(S.engines||{});
   const sel = $("sv-engine");
@@ -280,6 +285,25 @@ function render(){
     $("sv-resolver-set").dataset.loaded="1";
   }
 }
+
+function applyServerFilters(){
+  const q=($("server-filter")?.value||"").trim().toLowerCase();
+  const sort=$("server-sort")?.value||"name";
+  const tbody=$("tbody");
+  const rows=[...tbody.querySelectorAll("tr")];
+  const visible=rows.filter(row=>!q||row.dataset.name.includes(q)||row.dataset.engine.includes(q)||row.textContent.toLowerCase().includes(q));
+  visible.sort((a,b)=>{
+    if(sort==="latency")return Number(a.dataset.latency)-Number(b.dataset.latency);
+    if(sort==="speed")return Number(b.dataset.speed)-Number(a.dataset.speed);
+    return a.dataset.name.localeCompare(b.dataset.name);
+  });
+  rows.forEach(row=>row.style.display=visible.includes(row)?"":"none");
+  visible.forEach(row=>tbody.appendChild(row));
+  $("no-results").style.display=visible.length?"none":"block";
+  if(!visible.length)$("no-results").textContent=q?t("noFilterResults"):t("noresults");
+}
+$("server-filter").addEventListener("input",applyServerFilters);
+$("server-sort").addEventListener("change",applyServerFilters);
 
 // Engine rows are rebuilt only when the data changes and the user is not typing
 // in one of them (a 2-second re-render used to wipe the path being edited).
