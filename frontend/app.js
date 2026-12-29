@@ -201,7 +201,9 @@ function render(){
     $("test-progress").textContent = S.test_progress || "…";
     $("progress-bar").style.width = Math.max(0,Math.min(100,Number(S.test_progress_percent)||0)) + "%";
   } else pw.style.display = "none";
-  if ((S.servers||[]).some(s=>s.insecure_open_proxy)){
+  const bindAddress = S.settings?.balancer_bind || "127.0.0.1";
+  const isLoopback = ["127.0.0.1","::1","localhost"].includes(bindAddress);
+  if (!isLoopback && !S.settings?.socks_auth_enabled) {
     $("open-proxy-warning").style.display="block";
     $("open-proxy-warning").textContent = t("openProxy");
   } else $("open-proxy-warning").style.display="none";
@@ -255,7 +257,17 @@ function render(){
   const st = S.settings || {};
   if (!$("network-panel").dataset.loaded) {
     $("set-bind").value=st.balancer_bind||"127.0.0.1"; $("set-port").value=st.balancer_port||1080;
-    $("set-user").value=st.socks_user||""; $("set-pass").value=st.socks_pass||"";
+    $("set-user").value=st.socks_user||""; $("set-pass").value="";
+    $("set-pass").placeholder=st.socks_auth_enabled?(lang==="fa"?"رمز ذخیره شده؛ برای حفظ آن خالی بگذار":"Saved password; leave blank to keep it"):(lang==="fa"?"رمز عبور پراکسی":"Proxy password");
+    $("set-probes").value=st.probes??5;
+    $("set-probe-timeout").value=st.probe_timeout_s??8;
+    $("set-download-kb").value=st.download_kb??200;
+    $("set-concurrency").value=st.test_concurrency??3;
+    $("set-instance-wait").value=st.test_instance_wait_s??75;
+    $("set-port-base").value=st.port_base??18100;
+    $("set-monitor-interval").value=st.monitor_interval_s??5;
+    $("set-restart-max").value=st.auto_restart_max??3;
+    $("set-auto-restart").checked=st.auto_restart!==false;
     $("network-panel").dataset.loaded="1";
   }
   if (!$("sv-resolver-set").dataset.loaded) {
@@ -381,8 +393,28 @@ $("btn-resolver-set-delete").onclick=async()=>{
  if(r.ok){resolverSets=await api.getResolverSets();$("sv-resolver-set").dataset.loaded="";render();renderResolverSetOptions();}
 };
 $("btn-network-save").onclick=async()=>{
- const settings={balancer_bind:$("set-bind").value,balancer_port:parseInt($("set-port").value)||1080,socks_user:$("set-user").value,socks_pass:$("set-pass").value};
- const r=await api.saveSettings(settings);toast(r.ok?"Saved":r.error||"Saved");$("network-panel").dataset.loaded="";refresh();
+ const numeric=[
+  ["set-port","balancer_port",1,65535],
+  ["set-probes","probes",1,50],
+  ["set-probe-timeout","probe_timeout_s",1,120],
+  ["set-download-kb","download_kb",1,50000],
+  ["set-concurrency","test_concurrency",1,32],
+  ["set-instance-wait","test_instance_wait_s",5,300],
+  ["set-port-base","port_base",1024,60000],
+  ["set-monitor-interval","monitor_interval_s",1,300],
+  ["set-restart-max","auto_restart_max",0,20]
+ ];
+ const settings={balancer_bind:$("set-bind").value,socks_user:$("set-user").value.trim(),socks_pass:$("set-pass").value,auto_restart:$("set-auto-restart").checked};
+ for(const [id,key,min,max] of numeric){
+  const n=Number($(id).value);
+  if(!Number.isInteger(n)||n<min||n>max){toast(key+" must be "+min+".."+max);$(id).focus();return;}
+  settings[key]=n;
+ }
+ const r=await api.saveSettings(settings);
+ if(!r?.ok){toast(r?.error||"Could not save settings");return;}
+ toast(lang==="fa"?"تنظیمات ذخیره شد":"Settings saved");
+ $("network-panel").dataset.loaded="";
+ refresh();
 };
 
 document.addEventListener("click", async e=>{
