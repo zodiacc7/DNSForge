@@ -26,7 +26,7 @@ const I18N = {
     engines:"موتورها و باینری‌ها", logs:"لاگ سرور", show:"نمایش",
     modes:{idle:"خاموش",testing:"در حال تست",connecting:"در حال اتصال",best:"بهترین سرور",multi:"چندسروره"},
     srcCustom:"مسیر دستی", srcEmbedded:"داخل برنامه", srcDev:"clients/ (توسعه)", srcMissing:"پیدا نشد",
-    staleCustom:"⚠️ مسیر دستی ذخیره‌شده وجود ندارد؛ نسخه داخل برنامه استفاده می‌شود", staleResult:"نتیجه قدیمی",
+    staleCustom:"⚠️ مسیر دستی ذخیره‌شده وجود ندارد؛ نسخه داخل برنامه استفاده می‌شود", staleResult:"نتیجه قدیمی", logButton:"لاگ", editButton:"ویرایش", deleteButton:"حذف", saveButton:"ذخیره", browseButton:"انتخاب فایل", noKey:"بدون کلید", notUsedSoar:"برای Soar استفاده نمی‌شود",
     resetEngine:"بازگشت به نسخه داخل برنامه", sureDel:"مطمئنی؟", reasonLbl:"علت:",
     openProxy:"⚠️ سرور با 0.0.0.0 و بدون احراز هویت — پروکسی باز روی شبکه!",
     delQ:"سرور حذف شود؟", multiQ:"چند سرور فعال شود؟", saved:"ذخیره شد",
@@ -51,7 +51,7 @@ const I18N = {
     engines:"Engines & binaries", logs:"Server log", show:"Show",
     modes:{idle:"Idle",testing:"Testing",connecting:"Connecting",best:"Best server",multi:"Multi-server"},
     srcCustom:"custom path", srcEmbedded:"built into DNSForge", srcDev:"clients/ (dev)", srcMissing:"not found",
-    staleCustom:"⚠️ the saved custom path does not exist; the built-in copy is used", staleResult:"stale result",
+    staleCustom:"⚠️ the saved custom path does not exist; the built-in copy is used", staleResult:"stale result", logButton:"log", editButton:"edit", deleteButton:"delete", saveButton:"save", browseButton:"Browse", noKey:"no key", notUsedSoar:"Not used by Soar",
     resetEngine:"use built-in copy", sureDel:"Sure?", reasonLbl:"Reason:",
     openProxy:"⚠️ Server with 0.0.0.0 and no auth — open proxy on your LAN!",
     delQ:"Delete this server?", multiQ:"How many servers?", saved:"Saved",
@@ -226,7 +226,7 @@ function render(){
     const run = inst ? ` <span class="badge ${inst.status==="online"?"b-ok":inst.status==="unhealthy"?"b-warn":"b-bad"}">${inst.status}</span>` : "";
     const tr = document.createElement("tr");
     tr.innerHTML = `
-      <td><b>${esc(sv.name)}</b>${sv.has_key?"":' <span class="badge b-bad">no key</span>'}</td>
+      <td><b>${esc(sv.name)}</b>${sv.has_key?"":` <span class="badge b-bad">${esc(t("noKey"))}</span>`}</td>
       <td><span class="badge b-mut">${esc(sv.engine_label||sv.engine)}</span></td>
       <td class="mut small" style="white-space:normal">${(sv.domains||[]).map(esc).join("<br>")||"—"}</td>
       <td>${state}${run}</td>
@@ -235,9 +235,9 @@ function render(){
       <td>${fmtSp(r.speed_bps ?? inst?.speed_bps)}</td>
       <td class="small">${r.resolvers_alive!=null?`${r.resolvers_alive}/${r.resolvers_total}`:(sv.resolvers_count||"—")}</td>
       <td>${spark(r.latencies)}
-        <button class="small" data-log="${esc(sv.name)}">log</button>
-        <button class="small" data-edit="${esc(sv.name)}">✎</button>
-        <button class="small" data-del="${esc(sv.name)}">${armedDel===sv.name ? "✔ "+t("sureDel") : "🗑"}</button></td>`;
+        <button class="small" data-log="${esc(sv.name)}" title="${esc(t("logButton"))}">${esc(t("logButton"))}</button>
+        <button class="small" data-edit="${esc(sv.name)}" title="${esc(t("editButton"))}">✎</button>
+        <button class="small" data-del="${esc(sv.name)}" title="${esc(t("deleteButton"))}">🗑</button></td>`;
     tb.appendChild(tr);
   });
   serverTableSig = tableSig;
@@ -287,7 +287,7 @@ let engSig = "";
 function syncEngineForm(){
   const isSoar = $("sv-engine").value === "soar";
   $("sv-method").disabled = isSoar;
-  $("sv-method").title = isSoar ? "Not used by Soar" : "";
+  $("sv-method").title = isSoar ? t("notUsedSoar") : "";
   $("sv-key").placeholder = isSoar ? t("soarKeyHint") : (editing ? (lang==="fa"?"برای حفظ کلید فعلی خالی بگذار":"Leave blank to keep saved key") : "");
 
 }
@@ -309,8 +309,8 @@ function renderEngines(enames){
       <span class="badge b-mut">${esc(srcLabel[e.source] || e.source || "")}</span>
       <input dir="ltr" style="width:300px" data-bin="${esc(n)}" value="${esc(e.binary||"")}"
         placeholder="(${esc(t("srcEmbedded"))})">
-      <button class="small" data-binbrowse="${esc(n)}">${lang==="fa"?"انتخاب فایل":"Browse"}</button>
-      <button class="small" data-binsave="${esc(n)}">${lang==="fa"?"ذخیره":"save"}</button>
+      <button class="small" data-binbrowse="${esc(n)}">${esc(t("browseButton"))}</button>
+      <button class="small" data-binsave="${esc(n)}">${esc(t("saveButton"))}</button>
       <button class="small" data-binreset="${esc(n)}" title="${esc(t("resetEngine"))}">↺</button>
       <span class="mut small">${esc(e.note||"")}</span>${warn}`;
     er.appendChild(row);
