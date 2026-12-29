@@ -61,6 +61,7 @@ type Manager struct {
 	monClosing bool
 	monWG      sync.WaitGroup
 	opWG       sync.WaitGroup
+	restartWG  sync.WaitGroup
 	closing    bool
 	deleting   bool
 	stopping   bool
