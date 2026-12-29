@@ -48,6 +48,7 @@ type Manager struct {
 	mode      string // idle | testing | connecting | best | multi
 	detail    string
 	progress  string
+	progressPercent int
 	cancel    chan struct{} // of the running operation; closed by StopAll
 	results   map[string]map[string]any
 	lastTest  float64
@@ -83,6 +84,7 @@ type State struct {
 	Detail    string                    `json:"mode_detail"`
 	Busy      bool                      `json:"busy"`
 	Progress  string                    `json:"test_progress"`
+	ProgressPercent int                 `json:"test_progress_percent"`
 	LastTest  float64                   `json:"last_test_ts"`
 	Servers   []Server                  `json:"servers"`
 	Instances []*Instance               `json:"instances"`
@@ -106,7 +108,7 @@ func (m *Manager) State() State {
 	}
 	st := State{
 		Mode: m.mode, Detail: m.detail, Busy: m.busy,
-		Progress: m.progress, LastTest: m.lastTest,
+		Progress: m.progress, ProgressPercent: m.progressPercent, LastTest: m.lastTest,
 		Results: m.results, Version: Version,
 	}
 	if m.balancer != nil {
@@ -486,7 +488,7 @@ func (m *Manager) StartTest(only []string) (bool, string) {
 		}
 	}
 	m.busy = true
-	m.mode, m.detail, m.progress = "testing", "smart test", ""
+	m.mode, m.detail, m.progress, m.progressPercent = "testing", "smart test", "", 0
 	m.cancel = make(chan struct{})
 	cancel := m.cancel
 	m.opWG.Add(1)
@@ -513,43 +515,45 @@ func (m *Manager) runFunnel(only []string, cancel chan struct{}) {
 	}
 
 	// Phase 1 — cheap resolver prefilter (informational; never disqualifies)
-	m.setProgress("phase 1: resolver prefilter")
+	phase1Lines := map[string][]string{}
+	phase1Total := 0
+	for _, sv := range servers {
+		src := sv.ResolversFile
+		if src == "" { src = m.sharedResolvers() }
+		if src != "" { phase1Lines[sv.Name] = readNonEmptyLines(src) }
+		phase1Total += len(phase1Lines[sv.Name])
+	}
+	m.setProgressPercent("phase 1: resolver prefilter", 0)
 	alive := map[string][]string{}
 	resolverTotals := map[string]int{}
+	phase1Done := 0
 	for _, sv := range servers {
-		var lines []string
-		src := sv.ResolversFile
-		if src == "" {
-			src = m.sharedResolvers()
-		}
-		if src != "" {
-			lines = readNonEmptyLines(src)
-		}
+		lines := phase1Lines[sv.Name]
 		resolverTotals[sv.Name] = len(lines)
 		okAlive := []string{}
 		for ri, ln := range lines {
-			if isClosed(cancel) {
-				break
-			}
+			if isClosed(cancel) { break }
 			m.setProgress(fmt.Sprintf("phase 1: %s — checking resolver %d/%d", sv.Name, ri+1, len(lines)))
 			if ip, port, valid := ParseResolverEntry(ln); valid {
-				if DNSAlive(ip, port, "www.google.com", 2500*time.Millisecond) {
-					okAlive = append(okAlive, ln)
-				}
+				if DNSAlive(ip, port, "www.google.com", 2500*time.Millisecond) { okAlive = append(okAlive, ln) }
 			}
+			phase1Done++
+			pct := 20
+			if phase1Total > 0 { pct = phase1Done * 20 / phase1Total }
+			m.setProgressPercent(fmt.Sprintf("phase 1: %d/%d resolvers checked", phase1Done, phase1Total), pct)
 		}
 		alive[sv.Name] = okAlive
-		if isClosed(cancel) {
-			m.setProgress(msgCancelled)
-			return
-		}
+		if isClosed(cancel) { m.setProgress(msgCancelled); return }
 		m.setProgress(fmt.Sprintf("phase 1: %s — %d/%d resolvers alive", sv.Name, len(okAlive), len(lines)))
 	}
+	if phase1Total == 0 { m.setProgressPercent("phase 1: no resolver prefilter configured", 20) }
 
 	// Phase 2 — one light instance per server
-	m.setProgress("phase 2: tunnel probe per server")
+	m.setProgressPercent("phase 2: tunnel probe per server", 20)
 	results := map[string]map[string]any{}
 	var resMu sync.Mutex
+	var phase2Mu sync.Mutex
+	phase2Done := 0
 	var wg sync.WaitGroup
 	conc := int(toInt(s["test_concurrency"], float64(3)))
 	if conc < 1 {
@@ -572,6 +576,13 @@ func (m *Manager) runFunnel(only []string, cancel chan struct{}) {
 		go func(sv Server) {
 			defer wg.Done()
 			defer func() { <-sem }()
+			defer func() {
+				phase2Mu.Lock()
+				phase2Done++
+				done := phase2Done
+				phase2Mu.Unlock()
+				m.setProgressPercent(fmt.Sprintf("phase 2: %d/%d servers tested", done, len(servers)), 20+65*done/len(servers))
+			}()
 			inst := &Instance{Name: sv.Name, Mode: "test", Status: "starting", startedAt: time.Now()}
 			m.mu.Lock()
 			inst.Port = nextPort
@@ -653,6 +664,7 @@ func (m *Manager) runFunnel(only []string, cancel chan struct{}) {
 	}
 
 	// Phase 3 — speed test for finalists
+	m.setProgressPercent("phase 3: speed tests", 85)
 	ranked := []string{}
 	for n, r := range results {
 		if r["alive"] == true {
@@ -677,7 +689,7 @@ func (m *Manager) runFunnel(only []string, cancel chan struct{}) {
 	if len(finalists) > 3 {
 		finalists = finalists[:3]
 	}
-	for _, n := range finalists {
+	for fi, n := range finalists {
 		if isClosed(cancel) {
 			break
 		}
@@ -697,6 +709,7 @@ func (m *Manager) runFunnel(only []string, cancel chan struct{}) {
 			inst.SpeedBPS = bps
 			m.mu.Unlock()
 		}
+		if len(finalists) > 0 { m.setProgressPercent(fmt.Sprintf("phase 3: %d/%d speed tests complete", fi+1, len(finalists)), 85+15*(fi+1)/len(finalists)) }
 	}
 	if isClosed(cancel) {
 		m.stopTestInstances()
@@ -722,7 +735,7 @@ func (m *Manager) runFunnel(only []string, cancel chan struct{}) {
 			}
 		}
 	}
-	m.setProgress(summary)
+	m.setProgressPercent(summary, 100)
 }
 
 // stopTestInstances removes the test-mode instances.
@@ -739,6 +752,17 @@ func (m *Manager) stopTestInstances() {
 func (m *Manager) setProgress(p string) {
 	m.mu.Lock()
 	m.progress = p
+	m.mu.Unlock()
+}
+
+func (m *Manager) setProgressPercent(p string, percent int) {
+	if percent < 0 { percent = 0 }
+	if percent > 100 { percent = 100 }
+	m.mu.Lock()
+	if percent >= m.progressPercent {
+		m.progressPercent = percent
+		m.progress = p
+	}
 	m.mu.Unlock()
 }
 
