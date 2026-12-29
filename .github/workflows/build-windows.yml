@@ -36,8 +36,8 @@ jobs:
           go-version-file: go.mod
       - name: "core: vet + tests + race"
         run: |
-          go vet ./core/ ./engines/bundle/
-          go test -count=1 ./core/ ./engines/bundle/
+          go vet . ./core/ ./engines/bundle/
+          go test -count=1 . ./core/ ./engines/bundle/
           go test -race -count=1 ./core/
       - name: "engines: build vendored sources (linux)"
         shell: bash
