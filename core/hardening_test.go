@@ -205,3 +205,14 @@ func TestSettingsPersistPasswordOutsidePlaintextField(t *testing.T) {
 		t.Fatalf("password round trip = %#v", settings["socks_pass"])
 	}
 }
+
+func TestClearSavedSOCKSCredentials(t *testing.T) {
+	data := filepath.Join(t.TempDir(), "data")
+	if _, err := SaveSettingsChecked(data, map[string]any{"socks_user":"u","socks_pass":"p"}); err != nil { t.Fatal(err) }
+	if _, err := SaveSettingsChecked(data, map[string]any{"clear_socks_auth":true}); err != nil { t.Fatal(err) }
+	settings, err := LoadSettingsChecked(data)
+	if err != nil { t.Fatal(err) }
+	if settings["socks_user"] != "" || settings["socks_pass"] != "" {
+		t.Fatalf("credentials were not cleared: %#v", settings)
+	}
+}
