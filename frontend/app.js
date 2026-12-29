@@ -125,6 +125,8 @@ function mockState(){
 const api = bridge ? bridge : {
   async getState(){ return mockState(); },
   async startTest(){ return {ok:true,msg:"(preview)"}; },
+  async testServer(){ return {ok:true,msg:"(preview)"}; },
+  async setServerResolver(){ return {ok:true,msg:"(preview)"}; },
   async connectBest(){ return {ok:true,msg:"(preview)"}; },
   async connectMulti(){ return {ok:true,msg:"(preview)"}; },
   async stopAll(){ return {ok:true,msg:"(preview)"}; },
@@ -601,7 +603,7 @@ function renderResolverSetOptions(){
  $("resolver-set-list").innerHTML='<option value="">New resolver set</option>'+resolverSets.map(x=>'<option value="'+esc(x.name)+'">'+esc(x.name)+'</option>').join("");
  $("sv-resolver-set").innerHTML='<option value="">Default</option>'+resolverSets.map(x=>'<option value="'+esc(x.name)+'">'+esc(x.name)+'</option>').join("");
 }
-async function loadResolverSets(){try{resolverSets=await apiCall("getResolverSets",);renderResolverSetOptions();}catch(e){console.warn(e);}}
+async function loadResolverSets(){try{resolverSets=await apiCall("getResolverSets",);renderResolverSetOptions();serverTableSig="";if(S)render();}catch(e){console.warn(e);}}
 function setView(target){
  const content=document.querySelector(".content");[...content.children].forEach(el=>el.style.display="none");
  const show=id=>{const el=$(id);if(el)el.style.display="";};
