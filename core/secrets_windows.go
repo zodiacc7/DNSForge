@@ -28,7 +28,9 @@ func unprotectSecret(value string) (string, error) {
 	if !strings.HasPrefix(value, "dpapi:") { return "", fmt.Errorf("unknown protected secret format") }
 	encrypted, err := decodeBase64Raw(strings.TrimPrefix(value, "dpapi:"))
 	if err != nil { return "", err }
-	input := windows.DataBlob{Size:uint32(len(encrypted)), Data:&encrypted[0]}
+	if len(encrypted) == 0 { return "", fmt.Errorf("empty protected secret") }
+	encryptedBytes := []byte(encrypted)
+	input := windows.DataBlob{Size:uint32(len(encryptedBytes)), Data:&encryptedBytes[0]}
 	var output windows.DataBlob
 	if err := windows.CryptUnprotectData(&input, nil, nil, 0, nil, windows.CRYPTPROTECT_UI_FORBIDDEN, &output); err != nil {
 		return "", err
