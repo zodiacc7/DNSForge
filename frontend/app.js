@@ -66,6 +66,8 @@ const App = window.go?.main?.App;
 const bridge = App ? {
   getState: () => App.GetState(),
   startTest: () => App.StartTest(),
+  testServer: n => App.TestServer(n),
+  setServerResolver: (n,v) => App.UpdateServer({name:n,resolver_set:v}),
   connectBest: () => App.ConnectBest(),
   connectMulti: n => App.ConnectMulti(n),
   stopAll: () => App.DisconnectAll(),
@@ -282,8 +284,11 @@ function render(){
       <td>${fmtSp(r.speed_bps ?? inst?.speed_bps)}</td>
       <td class="small">${r.resolvers_alive!=null?`${r.resolvers_alive}/${r.resolvers_total}`:(sv.resolvers_count||"—")}</td>
       <td>${spark(r.latencies)}
+        <select class="small server-resolver" data-resolver="${esc(sv.name)}" title="${esc(t("resolverSet"))}">
+          <option value="">Default</option>${resolverSets.map(x=>`<option value="${esc(x.name)}" ${sv.resolver_set===x.name?"selected":""}>${esc(x.name)}</option>`).join("")}
+        </select>
+        <button class="small" data-test="${esc(sv.name)}" title="${esc(t("test"))}">▶</button>
         <button class="small" data-log="${esc(sv.name)}" title="${esc(t("logButton"))}">${esc(t("logButton"))}</button>
-        <button class="small" data-edit="${esc(sv.name)}" title="${esc(t("editButton"))}">✎</button>
         <button class="small" data-del="${esc(sv.name)}" title="${esc(t("deleteButton"))}">🗑</button></td>`;
     tb.appendChild(tr);
   });
@@ -552,10 +557,21 @@ $("btn-network-save").onclick=async()=>{
  refresh();
 };
 
+
+document.addEventListener("change", async e=>{
+  const select=e.target;
+  if(!select?.matches("select[data-resolver]")) return;
+  const name=select.dataset.resolver, value=select.value;
+  select.disabled=true;
+  const r=await apiCall("setServerResolver",name,value);
+  if(!r?.ok){toast(r?.msg||r?.error||t("saveFailed"));refresh();}
+  else {toast(t("saved"));refresh();}
+  select.disabled=false;
+});
 document.addEventListener("click", async e=>{
   const d = e.target?.dataset || {};
   if (d.log){ logViewAll=false; logViewName=d.log; $("log-server").value=d.log; await refreshLogs(); if(!logRaw)$("log-out").textContent=t("noLog"); }
-  if (d.edit){ loadEdit(d.edit); }
+  if (d.test){ const r=await apiCall("testServer",d.test); toast(r.msg||r.error||(r.ok?t("done"):t("saveFailed"))); }
   if (d.del){
     pendingDelete = d.del;
     $("delete-modal-name").textContent = d.del;
