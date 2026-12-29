@@ -273,6 +273,7 @@ func (a *App) GetResolverSets() []map[string]string {
 func (a *App) SaveResolverSet(name, text string) Result {
 	name = core.SafeName(name)
 	if name == "" { return res(false, "invalid resolver set name") }
+	if strings.TrimSpace(text) == "" { return res(false, "resolver set cannot be empty") }
 	dir := filepath.Join(a.dataDir, "resolver-sets")
 	if err := os.MkdirAll(dir, 0o700); err != nil { return res(false, err.Error()) }
 	if err := core.WriteFileAtomic(filepath.Join(dir, name+".txt"), []byte(strings.TrimSpace(text)+"\n"), 0o600); err != nil {
