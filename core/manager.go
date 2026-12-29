@@ -836,7 +836,11 @@ func (m *Manager) runFunnel(only []string, cancel chan struct{}) {
 	m.results = results
 	m.lastTest = testedAt
 	m.mu.Unlock()
-	SaveResults(m.Data, results)
+	if err := SaveResultsChecked(m.Data, results); err != nil {
+		m.mu.Lock()
+		m.detail = "results save failed: " + err.Error()
+		m.mu.Unlock()
+	}
 	summary := fmt.Sprintf("done — %d/%d servers alive", len(ranked), len(servers))
 	if len(ranked) == 0 {
 		for _, sv := range servers {
