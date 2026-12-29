@@ -5,6 +5,7 @@ import (
 	"math"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 
 	toml "github.com/pelletier/go-toml/v2"
@@ -50,11 +51,33 @@ func TOMLParse(text string) map[string]any {
 }
 
 func TOMLValue(value any) string {
-	data, err := toml.Marshal(map[string]any{"value": value})
-	if err != nil { return "" }
-	_, encoded, ok := strings.Cut(string(data), "=")
-	if !ok { return "" }
-	return strings.TrimSpace(encoded)
+	switch v := value.(type) {
+	case string:
+		return strconv.Quote(v)
+	case []string:
+		parts := make([]string, len(v))
+		for i, item := range v { parts[i] = strconv.Quote(item) }
+		return "[" + strings.Join(parts, ", ") + "]"
+	case []any:
+		parts := make([]string, len(v))
+		for i, item := range v { parts[i] = TOMLValue(item) }
+		return "[" + strings.Join(parts, ", ") + "]"
+	case bool:
+		if v { return "true" }
+		return "false"
+	case int:
+		return strconv.Itoa(v)
+	case int64:
+		return strconv.FormatInt(v, 10)
+	case float64:
+		return strconv.FormatFloat(v, 'f', -1, 64)
+	default:
+		data, err := toml.Marshal(map[string]any{"value": value})
+		if err != nil { return "" }
+		_, encoded, ok := strings.Cut(string(data), "=")
+		if !ok { return "" }
+		return strings.TrimSpace(encoded)
+	}
 }
 
 func validTOMLValue(value any) bool {
@@ -163,7 +186,7 @@ func TOMLPatchChecked(text string, overrides map[string]any) (string, error) {
 				next, nextComment := splitTOMLComment(lines[j])
 				raw += " " + strings.TrimSpace(next)
 				endLine = j
-				if nextComment != "" && tomlArrayComplete(raw) && comment == "" { comment = nextComment }
+				if nextComment != "" && comment == "" { comment = nextComment }
 				if tomlArrayComplete(raw) { break }
 			}
 		}
