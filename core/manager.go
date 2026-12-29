@@ -35,6 +35,7 @@ type Instance struct {
 	losses      []int
 	startedAt   time.Time
 	kill        func()
+	done        chan struct{}
 }
 
 // Manager runs the engine instances, the smart test and the single-port balancer.
@@ -48,6 +49,7 @@ type Manager struct {
 	mode      string // idle | testing | connecting | best | multi
 	detail    string
 	progress  string
+	progressPercent int
 	cancel    chan struct{} // of the running operation; closed by StopAll
 	results   map[string]map[string]any
 	lastTest  float64
@@ -58,6 +60,11 @@ type Manager struct {
 	monStarted bool
 	monClosing bool
 	monWG      sync.WaitGroup
+	opWG       sync.WaitGroup
+	restartWG  sync.WaitGroup
+	closing    bool
+	deleting   bool
+	stopping   bool
 }
 
 const (
@@ -66,13 +73,20 @@ const (
 )
 
 func NewManager(profilesDir, dataDir string) *Manager {
-	return &Manager{
+	results, resultsErr := LoadResultsChecked(dataDir)
+	lastTest := float64(0)
+	for _, result := range results {
+		if ts, ok := result["tested_at"].(float64); ok && ts > lastTest { lastTest = ts }
+	}
+	manager := &Manager{
 		Profiles: profilesDir, Data: dataDir,
-		results:   LoadResults(dataDir),
+		mode: "idle", results: results, lastTest: lastTest,
 		instances: map[string]*Instance{},
 		cancel:    make(chan struct{}),
 		monStop:   make(chan struct{}),
 	}
+	if resultsErr != nil { manager.detail = "results load failed: " + resultsErr.Error() }
+	return manager
 }
 
 // ---------------------------------------------------------------- state
@@ -81,6 +95,7 @@ type State struct {
 	Detail    string                    `json:"mode_detail"`
 	Busy      bool                      `json:"busy"`
 	Progress  string                    `json:"test_progress"`
+	ProgressPercent int                 `json:"test_progress_percent"`
 	LastTest  float64                   `json:"last_test_ts"`
 	Servers   []Server                  `json:"servers"`
 	Instances []*Instance               `json:"instances"`
@@ -91,7 +106,7 @@ type State struct {
 	Version   string                    `json:"version"`
 }
 
-const Version = "0.4.0"
+var Version = "0.4.0"
 
 // State is a snapshot for the UI. The lock is held only while copying
 // in-memory state; disk reads happen after it is released.
@@ -104,7 +119,7 @@ func (m *Manager) State() State {
 	}
 	st := State{
 		Mode: m.mode, Detail: m.detail, Busy: m.busy,
-		Progress: m.progress, LastTest: m.lastTest,
+		Progress: m.progress, ProgressPercent: m.progressPercent, LastTest: m.lastTest,
 		Results: m.results, Version: Version,
 	}
 	if m.balancer != nil {
@@ -210,126 +225,209 @@ func (m *Manager) devEngineDirs() []string {
 }
 
 // launch starts the engine process. The caller holds m.mu.
-func (m *Manager) launch(sv *Server, inst *Instance) bool {
-	bin, _, _ := m.engineBinary(sv.Engine, true)
-	if bin == "" {
-		inst.LastError = "engine not found: not embedded in this build and no valid Engines path"
-		return false
-	}
-	runDir := filepath.Join(sv.Dir, "run")
-	_ = os.MkdirAll(runDir, 0o755)
-	cfgRaw, _ := os.ReadFile(sv.ConfigPath)
-	overrides := map[string]any{"LISTEN_PORT": inst.Port, "LISTEN_IP": "127.0.0.1"}
-	if inst.Mode == "test" {
-		for k, v := range map[string]any{
-			"LOCAL_DNS_ENABLED": false, "PACKET_DUPLICATION_COUNT": 1,
-			"SETUP_PACKET_DUPLICATION_COUNT": 1, "SESSION_INIT_RACING_COUNT": 1,
-			"MTU_TEST_RETRIES": 1, "RESOLVER_BALANCING_STRATEGY": 4,
-			"LOG_LEVEL": "WARN",
-		} {
-			overrides[k] = v
-		}
-	}
-	runCfg := filepath.Join(runDir, "client_config.toml")
-	_ = os.WriteFile(runCfg, []byte(TOMLPatch(string(cfgRaw), overrides)), 0o644)
+type launchedProcess struct {
+	cmd       *exec.Cmd
+	done      chan struct{}
+	kill      func()
+	logFile   *os.File
+	releaseJob func()
+}
 
-	res := sv.ResolversFile
-	if res == "" {
-		if shared := filepath.Join(m.Data, "..", "resolvers.txt"); fileExists(shared) {
-			res = shared
-		} else if shared := filepath.Join(filepath.Dir(m.Profiles), "resolvers.txt"); fileExists(shared) {
-			res = shared
-		}
-	}
-	eng := LoadEngines(m.Data)[sv.Engine]
-	spec := eng.Args
-	if len(spec) == 0 {
-		spec = []string{"-config", "{config}", "-log", "{log}"}
-	}
-	args := []string{}
-	for _, a := range spec {
-		switch a {
-		case "{config}":
-			args = append(args, runCfg)
-		case "{log}":
-			args = append(args, filepath.Join(runDir, "client.log"))
-		case "{resolvers}":
-			if res != "" {
-				args = append(args, res)
-			}
-		default:
-			args = append(args, a)
-		}
-	}
-	if len(eng.ResolversArgs) > 0 && res != "" {
-		for _, a := range eng.ResolversArgs {
-			if a == "{resolvers}" {
-				args = append(args, res)
-			} else {
-				args = append(args, a)
-			}
-		}
-	}
-	logFile, err := os.OpenFile(filepath.Join(runDir, "launcher.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
-	if err != nil {
-		logFile = nil
-	}
-	cmd := exec.Command(bin, args...)
-	cmd.Dir = runDir
-	if logFile != nil {
-		cmd.Stdout, cmd.Stderr = logFile, logFile
-	}
-	inst.proc = cmd
-	inst.kill = func() {
-		if cmd.Process != nil {
-			_ = cmd.Process.Kill()
-		}
-		if logFile != nil {
-			_ = logFile.Close()
-		}
-	}
-	if err := cmd.Start(); err != nil {
-		inst.LastError = "launch failed: " + err.Error()
-		if logFile != nil {
-			_ = logFile.Close()
-		}
+// launch is called with m.mu held; it releases the lock for disk and process I/O.
+func (m *Manager) launch(sv *Server, inst *Instance) bool {
+	m.mu.Unlock()
+	process, launchErr := m.launchUnlocked(sv, inst)
+	m.mu.Lock()
+	if launchErr != "" {
+		if m.instances[inst.Name] == inst { inst.LastError = launchErr }
 		return false
 	}
+	if isClosed(m.cancel) || m.stopping || m.closing || m.deleting || m.instances[inst.Name] != inst {
+		m.mu.Unlock()
+		process.kill()
+		_ = process.cmd.Wait()
+		_ = process.logFile.Close()
+		close(process.done)
+		m.mu.Lock()
+		return false
+	}
+	inst.proc = process.cmd
+	inst.done = process.done
+	inst.kill = process.kill
 	go func() {
-		waitErr := cmd.Wait()
-		if logFile != nil {
-			_ = logFile.Close()
-		}
+		waitErr := process.cmd.Wait()
+		if process.releaseJob != nil { process.releaseJob() }
+		_ = process.logFile.Close()
+		close(process.done)
 		m.mu.Lock()
 		if m.instances[inst.Name] == inst && inst.Status != "stopped" {
 			inst.Status = "dead"
-			if waitErr != nil {
-				inst.LastError = "engine exited: " + waitErr.Error()
-			} else {
-				inst.LastError = "engine exited unexpectedly"
-			}
+			if waitErr != nil { inst.LastError = "engine exited: " + waitErr.Error() } else { inst.LastError = "engine exited unexpectedly" }
 		}
 		m.mu.Unlock()
 	}()
 	return true
 }
 
+func (m *Manager) launchUnlocked(sv *Server, inst *Instance) (*launchedProcess, string) {
+	bin, _, _ := m.engineBinary(sv.Engine, true)
+	if bin == "" { return nil, "engine not found: not embedded in this build and no valid Engines path" }
+	addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(inst.Port))
+	if err := ensureLocalPortAvailable(inst.Port); err != nil {
+		return nil, fmt.Sprintf("local port %s is already in use: %v", addr, err)
+	}
+	runDir := filepath.Join(sv.Dir, "run")
+	if err := os.MkdirAll(runDir, 0o700); err != nil { return nil, "create run directory: " + err.Error() }
+	cfgRaw, err := os.ReadFile(sv.ConfigPath)
+	if err != nil { return nil, "read profile config: " + err.Error() }
+	overrides := map[string]any{"LISTEN_PORT": inst.Port, "LISTEN_IP": "127.0.0.1", "SOCKS5_AUTH": false}
+	if inst.Mode == "test" {
+		for k, v := range map[string]any{
+			"LOCAL_DNS_ENABLED": false, "PACKET_DUPLICATION_COUNT": 1,
+			"SETUP_PACKET_DUPLICATION_COUNT": 1, "SESSION_INIT_RACING_COUNT": 1,
+			"MTU_TEST_RETRIES": 1, "RESOLVER_BALANCING_STRATEGY": 4,
+			"LOG_LEVEL": "WARN",
+		} { overrides[k] = v }
+	}
+	runCfg := filepath.Join(runDir, "client_config.toml")
+	patchedConfig, patchErr := TOMLPatchChecked(string(cfgRaw), overrides)
+	if patchErr != nil { return nil, "patch runtime config: " + patchErr.Error() }
+	if err := atomicWriteFile(runCfg, []byte(patchedConfig), 0o600); err != nil {
+		return nil, "write runtime config: " + err.Error()
+	}
+	res := sv.ResolversFile
+	if sv.ResolverSet != "" && !fileExists(res) {
+		return nil, "selected resolver set is missing: " + sv.ResolverSet
+	}
+	if res == "" {
+		if shared := filepath.Join(m.Data, "..", "resolvers.txt"); fileExists(shared) { res = shared
+		} else if shared := filepath.Join(filepath.Dir(m.Profiles), "resolvers.txt"); fileExists(shared) { res = shared }
+	}
+	eng := LoadEngines(m.Data)[sv.Engine]
+	spec := eng.Args
+	if len(spec) == 0 { spec = []string{"-config", "{config}", "-log", "{log}"} }
+	args := []string{}
+	for _, a := range spec {
+		switch a {
+		case "{config}": args = append(args, runCfg)
+		case "{log}":
+			args = append(args, filepath.Join(runDir, "client.log"))
+		case "{resolvers}":
+			if res != "" { args = append(args, res) }
+		default: args = append(args, a)
+		}
+	}
+	if len(eng.ResolversArgs) > 0 && res != "" {
+		for _, a := range eng.ResolversArgs {
+			if a == "{resolvers}" { args = append(args, res) } else { args = append(args, a) }
+		}
+	}
+	clientLogPath := filepath.Join(runDir, "client.log")
+	rotateLog(clientLogPath, 5<<20, 3)
+	clientLog, err := os.OpenFile(clientLogPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil { return nil, "open client log: " + err.Error() }
+	_ = clientLog.Close()
+	logPath := filepath.Join(runDir, "launcher.log")
+	rotateLog(logPath, 5<<20, 3)
+	logFile, err := os.OpenFile(logPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil { return nil, "open launcher log: " + err.Error() }
+	m.mu.Lock()
+	cancelled := m.stopping || m.closing || m.deleting || isClosed(m.cancel) || m.instances[inst.Name] != inst
+	m.mu.Unlock()
+	if cancelled {
+		_ = logFile.Close()
+		return nil, "launch cancelled"
+	}
+	cmd := exec.Command(bin, args...)
+	configureChildProcess(cmd)
+	cmd.Dir = runDir
+	cmd.Stdout, cmd.Stderr = logFile, logFile
+	if err := cmd.Start(); err != nil {
+		_ = logFile.Close()
+		return nil, "launch failed: " + err.Error()
+	}
+	releaseJob, err := attachChildProcess(cmd)
+	if err != nil {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+		_ = logFile.Close()
+		return nil, "attach engine process to job object: " + err.Error()
+	}
+	process := &launchedProcess{cmd: cmd, done: make(chan struct{}), logFile: logFile, releaseJob: releaseJob}
+	process.kill = func() {
+		if cmd.Process != nil { _ = cmd.Process.Kill() }
+		if releaseJob != nil { releaseJob() }
+	}
+	return process, ""
+}
+
+func findFreeLocalPort(start, attempts int) (int, error) {
+	if attempts < 1 { attempts = 1 }
+	for port, checked := start, 0; port <= 65535 && checked < attempts; port, checked = port+1, checked+1 {
+		if err := ensureLocalPortAvailable(port); err == nil { return port, nil }
+	}
+	return 0, fmt.Errorf("no free local port found from %d after %d attempts", start, attempts)
+}
+
+func ensureLocalPortAvailable(port int) error {
+	ln, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
+	if err != nil { return err }
+	return ln.Close()
+}
+
+func rotateLog(path string, maxBytes int64, backups int) {
+	st, err := os.Stat(path)
+	if err != nil || st.Size() < maxBytes || backups < 1 { return }
+	oldest := fmt.Sprintf("%s.%d", path, backups)
+	_ = os.Remove(oldest)
+	for i := backups - 1; i >= 1; i-- {
+		from, to := fmt.Sprintf("%s.%d", path, i), fmt.Sprintf("%s.%d", path, i+1)
+		if fileExists(from) { _ = os.Remove(to); _ = os.Rename(from, to) }
+	}
+	_ = os.Remove(path + ".1")
+	_ = os.Rename(path, path+".1")
+}
+
 // waitPort polls until the local port accepts connections, the timeout passes,
 // or cancel is closed. A nil cancel never fires.
 func waitPort(port int, timeout time.Duration, cancel <-chan struct{}) bool {
+	return waitPortOrExit(port, timeout, cancel, nil)
+}
+
+func waitPortOrExit(port int, timeout time.Duration, cancel, done <-chan struct{}) bool {
 	deadline := time.Now().Add(timeout)
 	for time.Now().Before(deadline) {
-		if isClosed(cancel) {
-			return false
+		if isClosed(cancel) || isClosed(done) { return false }
+		conn, err := net.DialTimeout("tcp", "127.0.0.1:"+strconv.Itoa(port), 600*time.Millisecond)
+		if err == nil { _ = conn.Close(); return true }
+		select {
+		case <-cancel: return false
+		case <-done: return false
+		case <-time.After(400 * time.Millisecond):
+		}
+	}
+	return false
+}
+
+func waitPortProgress(port int, timeout time.Duration, cancel <-chan struct{}, progress func(time.Duration)) bool {
+	return waitPortProgressOrExit(port, timeout, cancel, nil, progress)
+}
+
+func waitPortProgressOrExit(port int, timeout time.Duration, cancel, done <-chan struct{}, progress func(time.Duration)) bool {
+	started := time.Now()
+	deadline := started.Add(timeout)
+	lastUpdate := time.Time{}
+	for time.Now().Before(deadline) {
+		if isClosed(cancel) || isClosed(done) { return false }
+		if progress != nil && time.Since(lastUpdate) >= time.Second {
+			progress(time.Since(started))
+			lastUpdate = time.Now()
 		}
 		conn, err := net.DialTimeout("tcp", "127.0.0.1:"+strconv.Itoa(port), 600*time.Millisecond)
-		if err == nil {
-			conn.Close()
-			return true
-		}
+		if err == nil { _ = conn.Close(); return true }
 		select {
-		case <-cancel:
-			return false
+		case <-cancel: return false
+		case <-done: return false
 		case <-time.After(400 * time.Millisecond):
 		}
 	}
@@ -357,6 +455,12 @@ func (m *Manager) stopInstance(name string) {
 	if inst.kill != nil {
 		inst.kill()
 	}
+	if inst.done != nil {
+		select {
+		case <-inst.done:
+		case <-time.After(3 * time.Second):
+		}
+	}
 	inst.Status = "stopped"
 	delete(m.instances, name)
 }
@@ -366,6 +470,46 @@ func (m *Manager) StopInstance(name string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.stopInstance(name)
+}
+
+func (m *Manager) CanCreateProfile() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return !m.busy && !m.deleting && !m.closing && !m.stopping
+}
+
+func (m *Manager) CanModifyServer(name string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.busy || m.deleting || m.closing || m.stopping { return false }
+	return m.instances[name] == nil
+}
+
+func (m *Manager) BeginDeleteServer(name string) bool {
+	m.mu.Lock()
+	if m.busy || m.deleting || m.closing || m.stopping {
+		m.mu.Unlock()
+		return false
+	}
+	m.deleting = true
+	m.stopInstance(name)
+	m.mu.Unlock()
+	m.restartWG.Wait()
+	return true
+}
+
+func (m *Manager) BeginDeleteAll() {
+	m.mu.Lock()
+	m.deleting = true
+	m.mu.Unlock()
+	m.StopAll()
+	m.opWG.Wait()
+}
+
+func (m *Manager) EndDelete() {
+	m.mu.Lock()
+	m.deleting = false
+	m.mu.Unlock()
 }
 
 // stopRunLocked stops the connected instances and the balancer. The caller holds m.mu.
@@ -386,27 +530,30 @@ func (m *Manager) stopRunLocked() {
 // operation ends on its own shortly after; the UI sees it as idle then.
 func (m *Manager) StopAll() bool {
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	running := m.busy
-	if running {
+	m.stopping = true
+	if m.cancel != nil {
 		select {
 		case <-m.cancel:
 		default:
 			close(m.cancel)
 		}
 	}
-	for n := range m.instances {
-		m.stopInstance(n)
-	}
+	for n := range m.instances { m.stopInstance(n) }
 	if m.balancer != nil {
 		m.balancer.Stop()
 		m.balancer = nil
 	}
-	if running {
-		m.detail = msgStopping
-	} else {
-		m.mode, m.detail = "idle", ""
-	}
+	if running { m.detail = msgStopping } else { m.mode, m.detail = "idle", "stopped" }
+	m.mu.Unlock()
+	m.opWG.Wait()
+	m.restartWG.Wait()
+	m.mu.Lock()
+	m.busy = false
+	m.mode = "idle"
+	if m.detail == msgStopping { m.detail = "stopped" }
+	m.stopping = false
+	m.mu.Unlock()
 	return running
 }
 
@@ -429,6 +576,10 @@ func (m *Manager) finishOp(mode string) {
 // StartTest runs the smart test over all servers (or only the named ones).
 func (m *Manager) StartTest(only []string) (bool, string) {
 	m.mu.Lock()
+	if m.closing || m.deleting || m.stopping {
+		m.mu.Unlock()
+		return false, "manager is shutting down or deleting profiles"
+	}
 	if m.busy {
 		m.mu.Unlock()
 		return false, ErrBusy.Error()
@@ -440,11 +591,15 @@ func (m *Manager) StartTest(only []string) (bool, string) {
 		}
 	}
 	m.busy = true
-	m.mode, m.detail, m.progress = "testing", "smart test", ""
+	m.mode, m.detail, m.progress, m.progressPercent = "testing", "smart test", "", 0
 	m.cancel = make(chan struct{})
 	cancel := m.cancel
+	m.opWG.Add(1)
 	m.mu.Unlock()
-	go m.runFunnel(only, cancel)
+	go func() {
+		defer m.opWG.Done()
+		m.runFunnel(only, cancel)
+	}()
 	return true, "started"
 }
 
@@ -463,42 +618,76 @@ func (m *Manager) runFunnel(only []string, cancel chan struct{}) {
 	}
 
 	// Phase 1 — cheap resolver prefilter (informational; never disqualifies)
-	m.setProgress("phase 1: resolver prefilter")
-	alive := map[string][]string{}
+	phase1Lines := map[string][]string{}
+	phase1Total := 0
 	resolverTotals := map[string]int{}
 	for _, sv := range servers {
-		var lines []string
 		src := sv.ResolversFile
-		if src == "" {
-			src = m.sharedResolvers()
-		}
-		if src != "" {
-			lines = readNonEmptyLines(src)
-		}
-		resolverTotals[sv.Name] = len(lines)
-		okAlive := []string{}
-		for _, ln := range lines {
-			if isClosed(cancel) {
-				break
-			}
-			if ip, port, valid := ParseResolverEntry(ln); valid {
-				if DNSAlive(ip, port, "www.google.com", 2500*time.Millisecond) {
-					okAlive = append(okAlive, ln)
-				}
-			}
-		}
-		alive[sv.Name] = okAlive
-		if isClosed(cancel) {
-			m.setProgress(msgCancelled)
-			return
-		}
-		m.setProgress(fmt.Sprintf("phase 1: %s — %d/%d alive", sv.Name, len(okAlive), len(lines)))
+		if src == "" { src = m.sharedResolvers() }
+		if src != "" { phase1Lines[sv.Name] = readNonEmptyLines(src) }
+		resolverTotals[sv.Name] = len(phase1Lines[sv.Name])
+		phase1Total += resolverTotals[sv.Name]
 	}
-
+	m.setProgressPercent("phase 1: resolver prefilter", 0)
+	alive := map[string][]string{}
+	var aliveMu sync.Mutex
+	var phase1Mu sync.Mutex
+	phase1Done := 0
+	concurrency := int(toInt(s["test_concurrency"], float64(3)))
+	if concurrency < 1 { concurrency = 1 }
+	if concurrency > 16 { concurrency = 16 }
+	type resolverJob struct { server, line string }
+	jobs := make(chan resolverJob)
+	var resolverWG sync.WaitGroup
+	for worker := 0; worker < concurrency; worker++ {
+		resolverWG.Add(1)
+		go func() {
+			defer resolverWG.Done()
+			for job := range jobs {
+				if isClosed(cancel) { continue }
+				if ip, port, valid := ParseResolverEntry(job.line); valid && DNSAlive(ip, port, "www.google.com", 2500*time.Millisecond) {
+					aliveMu.Lock()
+					alive[job.server] = append(alive[job.server], job.line)
+					aliveMu.Unlock()
+				}
+				phase1Mu.Lock()
+				phase1Done++
+			done := phase1Done
+				phase1Mu.Unlock()
+				pct := 20
+				if phase1Total > 0 { pct = done * 20 / phase1Total }
+				m.setProgressPercent(fmt.Sprintf("phase 1: %d/%d resolvers checked", done, phase1Total), pct)
+			}
+		}()
+	}
+	cancelled := false
+	for _, sv := range servers {
+		for _, line := range phase1Lines[sv.Name] {
+			select {
+			case jobs <- resolverJob{server: sv.Name, line: line}:
+			case <-cancel:
+				cancelled = true
+			}
+			if cancelled { break }
+		}
+		if cancelled { break }
+	}
+	close(jobs)
+	resolverWG.Wait()
+	if isClosed(cancel) {
+		m.setProgress(msgCancelled)
+		return
+	}
+	for _, sv := range servers {
+		m.setProgress(fmt.Sprintf("phase 1: %s — %d/%d resolvers alive", sv.Name, len(alive[sv.Name]), resolverTotals[sv.Name]))
+	}
+	if phase1Total == 0 { m.setProgressPercent("phase 1: no resolver prefilter configured", 20) }
 	// Phase 2 — one light instance per server
-	m.setProgress("phase 2: tunnel probe per server")
+	m.setProgressPercent("phase 2: tunnel probe per server", 20)
 	results := map[string]map[string]any{}
 	var resMu sync.Mutex
+	var phase2Mu sync.Mutex
+	phase2Done := 0
 	var wg sync.WaitGroup
 	conc := int(toInt(s["test_concurrency"], float64(3)))
 	if conc < 1 {
@@ -521,10 +710,29 @@ func (m *Manager) runFunnel(only []string, cancel chan struct{}) {
 		go func(sv Server) {
 			defer wg.Done()
 			defer func() { <-sem }()
+			defer func() {
+				phase2Mu.Lock()
+				phase2Done++
+				done := phase2Done
+				phase2Mu.Unlock()
+				m.setProgressPercent(fmt.Sprintf("phase 2: %d/%d servers tested", done, len(servers)), 20+65*done/len(servers))
+			}()
 			inst := &Instance{Name: sv.Name, Mode: "test", Status: "starting", startedAt: time.Now()}
 			m.mu.Lock()
-			inst.Port = nextPort
-			nextPort++
+			if isClosed(cancel) {
+				m.mu.Unlock()
+				return
+			}
+			port, portErr := findFreeLocalPort(nextPort, 256)
+			if portErr != nil {
+				m.mu.Unlock()
+				resMu.Lock()
+				results[sv.Name] = map[string]any{"alive": false, "reason": portErr.Error(), "resolvers_alive": len(alive[sv.Name]), "resolvers_total": resolverTotals[sv.Name]}
+				resMu.Unlock()
+				return
+			}
+			inst.Port = port
+			nextPort = port + 1
 			m.instances[sv.Name] = inst
 			ok := m.launch(&sv, inst)
 			if !ok {
@@ -542,7 +750,7 @@ func (m *Manager) runFunnel(only []string, cancel chan struct{}) {
 				return
 			}
 
-			up := waitPort(inst.Port, waitFor, cancel)
+			up := waitPortProgressOrExit(inst.Port, waitFor, cancel, inst.done, func(elapsed time.Duration) { m.setProgress(fmt.Sprintf("phase 2: %s — waiting for tunnel (%ds)", sv.Name, int(elapsed.Seconds()))) })
 			lat := []float64{}
 			fails := 0
 			if up && !isClosed(cancel) {
@@ -602,6 +810,7 @@ func (m *Manager) runFunnel(only []string, cancel chan struct{}) {
 	}
 
 	// Phase 3 — speed test for finalists
+	m.setProgressPercent("phase 3: speed tests", 85)
 	ranked := []string{}
 	for n, r := range results {
 		if r["alive"] == true {
@@ -626,7 +835,7 @@ func (m *Manager) runFunnel(only []string, cancel chan struct{}) {
 	if len(finalists) > 3 {
 		finalists = finalists[:3]
 	}
-	for _, n := range finalists {
+	for fi, n := range finalists {
 		if isClosed(cancel) {
 			break
 		}
@@ -646,6 +855,7 @@ func (m *Manager) runFunnel(only []string, cancel chan struct{}) {
 			inst.SpeedBPS = bps
 			m.mu.Unlock()
 		}
+		if len(finalists) > 0 { m.setProgressPercent(fmt.Sprintf("phase 3: %d/%d speed tests complete", fi+1, len(finalists)), 85+15*(fi+1)/len(finalists)) }
 	}
 	if isClosed(cancel) {
 		m.stopTestInstances()
@@ -661,8 +871,9 @@ func (m *Manager) runFunnel(only []string, cancel chan struct{}) {
 	m.results = results
 	m.lastTest = testedAt
 	m.mu.Unlock()
-	SaveResults(m.Data, results)
+	saveErr := SaveResultsChecked(m.Data, results)
 	summary := fmt.Sprintf("done — %d/%d servers alive", len(ranked), len(servers))
+	if saveErr != nil { summary += " — results save failed: " + saveErr.Error() }
 	if len(ranked) == 0 {
 		for _, sv := range servers {
 			if r, _ := results[sv.Name]["reason"].(string); r != "" {
@@ -671,7 +882,7 @@ func (m *Manager) runFunnel(only []string, cancel chan struct{}) {
 			}
 		}
 	}
-	m.setProgress(summary)
+	m.setProgressPercent(summary, 100)
 }
 
 // stopTestInstances removes the test-mode instances.
@@ -688,6 +899,17 @@ func (m *Manager) stopTestInstances() {
 func (m *Manager) setProgress(p string) {
 	m.mu.Lock()
 	m.progress = p
+	m.mu.Unlock()
+}
+
+func (m *Manager) setProgressPercent(p string, percent int) {
+	if percent < 0 { percent = 0 }
+	if percent > 100 { percent = 100 }
+	m.mu.Lock()
+	if percent >= m.progressPercent {
+		m.progressPercent = percent
+		m.progress = p
+	}
 	m.mu.Unlock()
 }
 
@@ -710,6 +932,9 @@ func (m *Manager) sharedResolvers() string {
 func (m *Manager) Connect(mode string, count int) (bool, string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.closing || m.deleting || m.stopping {
+		return false, "manager is shutting down, stopping or deleting profiles"
+	}
 	if m.busy {
 		return false, ErrBusy.Error()
 	}
@@ -722,7 +947,11 @@ func (m *Manager) Connect(mode string, count int) (bool, string) {
 	m.mode, m.detail = "connecting", ""
 	m.cancel = make(chan struct{})
 	cancel := m.cancel
-	go m.runConnect(mode, count, all, cancel)
+	m.opWG.Add(1)
+	go func() {
+		defer m.opWG.Done()
+		m.runConnect(mode, count, all, cancel)
+	}()
 	return true, "connecting"
 }
 
@@ -742,10 +971,22 @@ func (m *Manager) runConnect(mode string, count int, all []Server, cancel chan s
 	nextPort := int(toInt(s["port_base"], float64(18100)))
 	attempted := map[string]bool{}
 	startOne := func(sv Server) (*Instance, bool) {
-		inst := &Instance{Name: sv.Name, Port: nextPort, Mode: "run", Status: "starting", startedAt: time.Now()}
-		nextPort++
-		attempted[sv.Name] = true
+		inst := &Instance{Name: sv.Name, Mode: "run", Status: "starting", startedAt: time.Now()}
 		m.mu.Lock()
+		if isClosed(cancel) {
+			m.mu.Unlock()
+			return nil, false
+		}
+		port, portErr := findFreeLocalPort(nextPort, 256)
+		if portErr != nil {
+			inst.LastError = portErr.Error()
+			inst.Status = "failed"
+			m.mu.Unlock()
+			return inst, false
+		}
+		inst.Port = port
+		nextPort = port + 1
+		attempted[sv.Name] = true
 		m.instances[sv.Name] = inst
 		ok := m.launch(&sv, inst)
 		if !ok {
@@ -755,13 +996,14 @@ func (m *Manager) runConnect(mode string, count int, all []Server, cancel chan s
 		return inst, ok
 	}
 	waitOne := func(inst *Instance) bool {
-		up := waitPort(inst.Port, waitFor, cancel)
+		up := waitPortOrExit(inst.Port, waitFor, cancel, inst.done)
 		m.mu.Lock()
 		switch {
 		case isClosed(cancel):
 			inst.Status = "stopped"
 			up = false
-		case inst.Status == "dead" || inst.Status == "failed":
+		case inst.Status == "dead" || inst.Status == "failed" || (inst.proc != nil && inst.proc.ProcessState != nil):
+			inst.Status = "dead"
 			up = false
 		case up:
 			inst.Status = "online"
@@ -843,8 +1085,13 @@ func (m *Manager) runConnect(mode string, count int, all []Server, cancel chan s
 	}
 	bind := toString2(s["balancer_bind"], "127.0.0.1")
 	bport := int(toInt(s["balancer_port"], float64(1080)))
-	bal := NewBalancer(bind, bport, m,
-		toString2(s["socks_user"], ""), toString2(s["socks_pass"], ""))
+	user, pass := toString2(s["socks_user"], ""), toString2(s["socks_pass"], "")
+	if bind != "127.0.0.1" && bind != "::1" && bind != "localhost" && (user == "" || pass == "") {
+		m.stopRunLocked()
+		m.detail = "LAN proxy sharing requires both SOCKS5 username and password"
+		return
+	}
+	bal := NewBalancer(bind, bport, m, user, pass)
 	if err := bal.Start(); err != nil {
 		m.stopRunLocked()
 		m.detail = fmt.Sprintf("balancer port %s:%d unavailable: %v", bind, bport, err)
@@ -895,46 +1142,82 @@ func (m *Manager) monitor() {
 	for {
 		s := LoadSettings(m.Data)
 		wait := time.Duration(toInt(s["monitor_interval_s"], float64(5))) * time.Second
-		if wait < time.Second {
-			wait = time.Second
-		}
+		if wait < time.Second { wait = time.Second }
 		select {
-		case <-m.monStop:
-			return
+		case <-m.monStop: return
 		case <-time.After(wait):
 		}
 		m.mu.Lock()
+		if m.deleting || m.closing || m.stopping {
+			m.mu.Unlock()
+			continue
+		}
 		insts := []*Instance{}
 		for _, i := range m.instances {
-			if i.Mode == "run" && i.Status != "failed" {
+			if i.Mode == "run" && (i.Status == "online" || i.Status == "unhealthy" || i.Status == "dead") {
 				insts = append(insts, i)
 			}
 		}
 		m.mu.Unlock()
-		if len(insts) == 0 {
-			continue
-		}
+		if len(insts) == 0 { continue }
+
 		timeout := time.Duration(toInt(s["probe_timeout_s"], float64(8))) * time.Second
+		concurrency := int(toInt(s["test_concurrency"], float64(3)))
+		if concurrency < 1 { concurrency = 1 }
+		if concurrency > 16 { concurrency = 16 }
+		sem := make(chan struct{}, concurrency)
+		var wg sync.WaitGroup
 		for _, inst := range insts {
-			ok, ms := ProbeViaSocks(inst.Port, "cp.cloudflare.com", "/generate_204", timeout)
-			m.mu.Lock()
-			if m.instances[inst.Name] == inst {
-				recordProbe(inst, ok, ms)
+			select {
+			case sem <- struct{}{}:
+			case <-m.monStop: return
 			}
-			m.mu.Unlock()
+			wg.Add(1)
+			go func(inst *Instance) {
+				defer wg.Done()
+				defer func(){ <-sem }()
+				ok, ms := ProbeViaSocks(inst.Port, "cp.cloudflare.com", "/generate_204", timeout)
+				m.mu.Lock()
+				if m.instances[inst.Name] == inst { recordProbe(inst, ok, ms) }
+				m.mu.Unlock()
+			}(inst)
 		}
+		wg.Wait()
+		if isClosed(m.monStop) { return }
 		if s["auto_restart"] == true {
 			maxRestarts := int(toInt(s["auto_restart_max"], float64(3)))
 			for _, inst := range insts {
 				m.mu.Lock()
-				restart := m.instances[inst.Name] == inst && inst.Status == "dead" && inst.Restarts < maxRestarts
+				restart := !m.deleting && !m.closing && m.instances[inst.Name] == inst && inst.Status == "dead" && inst.Restarts < maxRestarts
+				if restart { inst.Status = "restarting" }
 				m.mu.Unlock()
-				if restart {
-					m.restartInstance(inst.Name, inst)
-				}
+				if restart { m.startRestart(inst.Name, inst) }
 			}
 		}
 	}
+}
+
+func (m *Manager) startRestart(name string, old *Instance) {
+	m.mu.Lock()
+	if m.deleting || m.closing || m.stopping {
+		m.mu.Unlock()
+		return
+	}
+	m.monMu.Lock()
+	if m.monClosing {
+		m.monMu.Unlock()
+		m.mu.Unlock()
+		return
+	}
+	m.monWG.Add(1)
+	m.restartWG.Add(1)
+	m.monMu.Unlock()
+	m.mu.Unlock()
+	go func() {
+		defer m.monWG.Done()
+		defer m.restartWG.Done()
+		m.restartInstance(name, old)
+	}()
 }
 
 // recordProbe updates an instance after a health probe. The caller holds m.mu.
@@ -973,13 +1256,15 @@ func (m *Manager) restartInstance(name string, old *Instance) {
 		return
 	}
 	m.mu.Lock()
-	if m.instances[name] != old {
+	if m.instances[name] != old || isClosed(m.monStop) {
 		m.mu.Unlock()
 		return
 	}
 	m.stopInstance(name)
+	restarts := old.Restarts
+	if time.Since(old.startedAt) >= 10*time.Minute { restarts = 0 }
 	inst := &Instance{Name: name, Port: old.Port, Mode: "run", Status: "starting",
-		Restarts: old.Restarts + 1, startedAt: time.Now()}
+		Restarts: restarts + 1, startedAt: time.Now()}
 	m.instances[name] = inst
 	ok := m.launch(sv, inst)
 	if !ok {
@@ -989,7 +1274,7 @@ func (m *Manager) restartInstance(name string, old *Instance) {
 	if !ok {
 		return
 	}
-	up := waitPort(inst.Port, 75*time.Second, m.monStop)
+	up := waitPortOrExit(inst.Port, 75*time.Second, m.monStop, inst.done)
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.instances[name] != inst {
@@ -1018,6 +1303,9 @@ func (m *Manager) startMonitor() {
 
 // Shutdown stops everything (called on app exit).
 func (m *Manager) Shutdown() {
+	m.mu.Lock()
+	m.closing = true
+	m.mu.Unlock()
 	m.monMu.Lock()
 	if !m.monClosing {
 		m.monClosing = true
@@ -1025,6 +1313,7 @@ func (m *Manager) Shutdown() {
 	}
 	m.monMu.Unlock()
 	m.StopAll()
+	m.opWG.Wait()
 	m.monWG.Wait()
 }
 

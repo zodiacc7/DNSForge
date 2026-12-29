@@ -19,20 +19,36 @@ func recvExact(conn net.Conn, n int) ([]byte, error) {
 	return buf, err
 }
 
+func writeFull(conn net.Conn, data []byte) error {
+	for len(data) > 0 {
+		n, err := conn.Write(data)
+		if err != nil { return err }
+		if n == 0 { return io.ErrShortWrite }
+		data = data[n:]
+	}
+	return nil
+}
+
 // DialSOCKS5 opens a CONNECT tunnel through a local engine instance.
 func DialSOCKS5(proxyHost string, proxyPort int, targetHost string, targetPort int,
 	timeout time.Duration, user, password string) (net.Conn, error) {
+	if targetHost == "" || len(targetHost) > 255 || targetPort < 1 || targetPort > 65535 {
+		return nil, fmt.Errorf("invalid SOCKS5 destination")
+	}
+	if len(user) > 255 || len(password) > 255 {
+		return nil, fmt.Errorf("SOCKS5 credentials exceed 255 bytes")
+	}
 	d := net.Dialer{Timeout: timeout}
 	conn, err := d.Dial("tcp", net.JoinHostPort(proxyHost, strconv.Itoa(proxyPort)))
 	if err != nil {
 		return nil, err
 	}
-	conn.SetDeadline(time.Now().Add(timeout))
+	if err := conn.SetDeadline(time.Now().Add(timeout)); err != nil { conn.Close(); return nil, err }
 	nm := []byte{5, 1, 0}
 	if user != "" && password != "" {
 		nm = []byte{5, 2, 0, 2}
 	}
-	if _, err = conn.Write(nm); err != nil {
+	if err = writeFull(conn, nm); err != nil {
 		conn.Close()
 		return nil, err
 	}
@@ -46,7 +62,7 @@ func DialSOCKS5(proxyHost string, proxyPort int, targetHost string, targetPort i
 		req := append([]byte{1, byte(len(u))}, u...)
 		req = append(req, byte(len(p)))
 		req = append(req, p...)
-		if _, err = conn.Write(req); err != nil {
+		if err = writeFull(conn, req); err != nil {
 			conn.Close()
 			return nil, err
 		}
@@ -72,7 +88,7 @@ func DialSOCKS5(proxyHost string, proxyPort int, targetHost string, targetPort i
 	var portB [2]byte
 	binary.BigEndian.PutUint16(portB[:], uint16(targetPort))
 	req = append(req, portB[:]...)
-	if _, err = conn.Write(req); err != nil {
+	if err = writeFull(conn, req); err != nil {
 		conn.Close()
 		return nil, err
 	}
@@ -86,14 +102,18 @@ func DialSOCKS5(proxyHost string, proxyPort int, targetHost string, targetPort i
 	}
 	switch r[3] {
 	case 1:
-		_, _ = recvExact(conn, 6)
+		if _, err = recvExact(conn, 6); err != nil { conn.Close(); return nil, err }
 	case 4:
-		_, _ = recvExact(conn, 18)
+		if _, err = recvExact(conn, 18); err != nil { conn.Close(); return nil, err }
 	case 3:
-		nb, _ := recvExact(conn, 1)
-		_, _ = recvExact(conn, int(nb[0])+2)
+		nb, readErr := recvExact(conn, 1)
+		if readErr != nil { conn.Close(); return nil, readErr }
+		if _, err = recvExact(conn, int(nb[0])+2); err != nil { conn.Close(); return nil, err }
+	default:
+		conn.Close()
+		return nil, fmt.Errorf("invalid SOCKS5 address type: %d", r[3])
 	}
-	conn.SetDeadline(time.Time{})
+	if err := conn.SetDeadline(time.Time{}); err != nil { conn.Close(); return nil, err }
 	return conn, nil
 }
 
@@ -101,27 +121,24 @@ func DialSOCKS5(proxyHost string, proxyPort int, targetHost string, targetPort i
 // Returns status code and elapsed ms.
 func ProbeHTTP(conn net.Conn, host, path string, timeout time.Duration) (int, float64, error) {
 	start := time.Now()
-	conn.SetDeadline(time.Now().Add(timeout))
+	if err := conn.SetDeadline(time.Now().Add(timeout)); err != nil { return 0, 0, err }
 	req := fmt.Sprintf("GET %s HTTP/1.1\r\nHost: %s\r\nUser-Agent: dnsforge-probe/1\r\nConnection: close\r\n\r\n", path, host)
-	if _, err := conn.Write([]byte(req)); err != nil {
-		return 0, 0, err
-	}
+	if err := writeFull(conn, []byte(req)); err != nil { return 0, 0, err }
 	buf := make([]byte, 4096)
-	n, err := conn.Read(buf)
+	head := make([]byte, 0, 8192)
+	for !strings.Contains(string(head), "\r\n\r\n") && len(head) < 16384 {
+		n, readErr := conn.Read(buf)
+		if n > 0 { head = append(head, buf[:n]...) }
+		if readErr != nil { return 0, float64(time.Since(start).Microseconds())/1000, readErr }
+	}
 	ms := float64(time.Since(start).Microseconds()) / 1000.0
-	if err != nil && n == 0 {
-		return 0, ms, err
-	}
-	line := string(buf[:n])
-	if i := strings.Index(line, "\r\n"); i >= 0 {
-		line = line[:i]
-	}
-	for _, code := range []string{"200", "204"} {
-		if strings.Contains(line, " "+code+" ") || strings.HasSuffix(line, " "+code) {
-			return atoi(code), ms, nil
-		}
-	}
-	return 0, ms, fmt.Errorf("unexpected status: %s", line)
+	line := string(head)
+	if i := strings.Index(line, "\r\n"); i >= 0 { line = line[:i] }
+	fields := strings.Fields(line)
+	if len(fields) < 2 { return 0, ms, fmt.Errorf("invalid HTTP status line: %s", line) }
+	status, parseErr := strconv.Atoi(fields[1])
+	if parseErr != nil || (status != 200 && status != 204) { return 0, ms, fmt.Errorf("unexpected status: %s", line) }
+	return status, ms, nil
 }
 
 func atoi(s string) int {
@@ -131,26 +148,26 @@ func atoi(s string) int {
 
 // ProbeViaSocks = Dial + Probe. ok, latency-ms.
 func ProbeViaSocks(port int, host, path string, timeout time.Duration) (bool, float64) {
+	deadline := time.Now().Add(timeout)
 	conn, err := DialSOCKS5("127.0.0.1", port, host, 80, timeout, "", "")
-	if err != nil {
-		return false, 0
-	}
+	if err != nil { return false, 0 }
 	defer conn.Close()
-	status, ms, err := ProbeHTTP(conn, host, path, timeout)
+	remaining := time.Until(deadline)
+	if remaining <= 0 { return false, float64(timeout.Microseconds())/1000 }
+	status, ms, err := ProbeHTTP(conn, host, path, remaining)
 	return err == nil && (status == 200 || status == 204), ms
 }
 
 // DownloadViaSocks fetches up to maxBytes through the tunnel. ok, bytes, seconds.
 func DownloadViaSocks(port int, host, path string, maxBytes int, timeout time.Duration) (bool, int64, float64) {
+	deadline := time.Now().Add(timeout)
 	conn, err := DialSOCKS5("127.0.0.1", port, host, 80, timeout, "", "")
-	if err != nil {
-		return false, 0, 0
-	}
+	if err != nil { return false, 0, 0 }
 	defer conn.Close()
 	start := time.Now()
-	conn.SetDeadline(time.Now().Add(timeout))
+	if err := conn.SetDeadline(deadline); err != nil { return false, 0, 0 }
 	req := fmt.Sprintf("GET %s HTTP/1.1\r\nHost: %s\r\nUser-Agent: dnsforge-probe/1\r\nConnection: close\r\n\r\n", path, host)
-	if _, err = conn.Write([]byte(req)); err != nil {
+	if err = writeFull(conn, []byte(req)); err != nil {
 		return false, 0, 0
 	}
 	head := make([]byte, 0, 8192)
@@ -164,6 +181,11 @@ func DownloadViaSocks(port int, host, path string, maxBytes int, timeout time.Du
 	}
 	parts := strings.SplitN(string(head), "\r\n\r\n", 2)
 	if len(parts) != 2 {
+		return false, 0, 0
+	}
+	statusLine := strings.SplitN(parts[0], "\r\n", 2)[0]
+	statusFields := strings.Fields(statusLine)
+	if len(statusFields) < 2 || statusFields[1] != "200" {
 		return false, 0, 0
 	}
 	body := int64(len(parts[1]))

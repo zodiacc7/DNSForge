@@ -1,7 +1,9 @@
 package core
 
 import (
+	"crypto/subtle"
 	"encoding/binary"
+	"errors"
 	"net"
 	"sort"
 	"strconv"
@@ -22,6 +24,8 @@ type Balancer struct {
 	alive   bool
 	stopped bool
 	ln      net.Listener
+	clients map[net.Conn]struct{}
+	sem     chan struct{}
 	rr      int // round-robin cursor; only touched under mgr.mu in pick
 }
 
@@ -33,7 +37,7 @@ type BalancerState struct {
 }
 
 func NewBalancer(bind string, port int, mgr *Manager, user, pass string) *Balancer {
-	return &Balancer{bind: bind, port: port, mgr: mgr, user: user, pass: pass}
+	return &Balancer{bind: bind, port: port, mgr: mgr, user: user, pass: pass, clients: map[net.Conn]struct{}{}, sem: make(chan struct{}, 256)}
 }
 
 func (b *Balancer) State() BalancerState {
@@ -71,19 +75,58 @@ func (b *Balancer) Stop() {
 	b.stopped = true
 	b.alive = false
 	ln := b.ln
+	clients := make([]net.Conn, 0, len(b.clients))
+	for conn := range b.clients { clients = append(clients, conn) }
 	b.mu.Unlock()
-	if ln != nil {
-		_ = ln.Close()
-	}
+	if ln != nil { _ = ln.Close() }
+	for _, conn := range clients { _ = conn.Close() }
 }
 
 func (b *Balancer) accept(ln net.Listener) {
+	backoff := 50 * time.Millisecond
 	for {
 		conn, err := ln.Accept()
 		if err != nil {
-			return // listener closed by Stop
+			b.mu.Lock()
+			stopped := b.stopped
+			if stopped { b.alive = false }
+			b.mu.Unlock()
+			if stopped || errors.Is(err, net.ErrClosed) { return }
+			if ne, ok := err.(net.Error); ok && ne.Temporary() {
+				time.Sleep(backoff)
+				if backoff < time.Second { backoff *= 2 }
+				continue
+			}
+			b.mu.Lock()
+			b.alive = false
+			b.mu.Unlock()
+			return
 		}
-		go b.handle(conn)
+		backoff = 50 * time.Millisecond
+		select {
+		case b.sem <- struct{}{}:
+		default:
+			_ = conn.Close()
+			continue
+		}
+		b.mu.Lock()
+		if b.stopped {
+			b.mu.Unlock()
+			<-b.sem
+			_ = conn.Close()
+			return
+		}
+		b.clients[conn] = struct{}{}
+		b.mu.Unlock()
+		go func(c net.Conn) {
+			defer func() {
+				b.mu.Lock()
+				delete(b.clients, c)
+				b.mu.Unlock()
+				<-b.sem
+			}()
+			b.handle(c)
+		}(conn)
 	}
 }
 
@@ -109,7 +152,8 @@ func (b *Balancer) pick(exclude map[string]bool) *Instance {
 
 func (b *Balancer) handle(client net.Conn) {
 	defer client.Close()
-	client.SetDeadline(time.Now().Add(20 * time.Second))
+	deadline := time.Now().Add(20 * time.Second)
+	if err := client.SetDeadline(deadline); err != nil { return }
 	// greeting
 	g, err := recvExact(client, 2)
 	if err != nil || len(g) != 2 || g[0] != 5 || g[1] == 0 {
@@ -122,10 +166,10 @@ func (b *Balancer) handle(client net.Conn) {
 	needAuth := b.user != "" || b.pass != ""
 	if needAuth {
 		if b.user == "" || b.pass == "" || !containsByte(methods, 2) {
-			_, _ = client.Write([]byte{5, 0xff})
+			_ = writeFull(client, []byte{5, 0xff})
 			return
 		}
-		if _, err = client.Write([]byte{5, 2}); err != nil {
+		if err = writeFull(client, []byte{5, 2}); err != nil {
 			return
 		}
 		auth, err := recvExact(client, 2)
@@ -148,26 +192,28 @@ func (b *Balancer) handle(client net.Conn) {
 		if err != nil {
 			return
 		}
-		if string(uname) != b.user || string(pw) != b.pass {
-			_, _ = client.Write([]byte{1, 1})
+		userOK := subtle.ConstantTimeCompare(uname, []byte(b.user))
+		passOK := subtle.ConstantTimeCompare(pw, []byte(b.pass))
+		if userOK&passOK != 1 {
+			_ = writeFull(client, []byte{1, 1})
 			return
 		}
-		if _, err = client.Write([]byte{1, 0}); err != nil {
+		if err = writeFull(client, []byte{1, 0}); err != nil {
 			return
 		}
 	} else {
 		if !containsByte(methods, 0) {
-			_, _ = client.Write([]byte{5, 0xff})
+			_ = writeFull(client, []byte{5, 0xff})
 			return
 		}
-		if _, err = client.Write([]byte{5, 0}); err != nil {
+		if err = writeFull(client, []byte{5, 0}); err != nil {
 			return
 		}
 	}
 	// request
 	r, err := recvExact(client, 4)
 	if err != nil || len(r) != 4 || r[0] != 5 || r[2] != 0 || r[1] != 1 {
-		_, _ = client.Write([]byte{5, 7, 0, 1, 0, 0, 0, 0, 0, 0})
+		_ = writeFull(client, []byte{5, 7, 0, 1, 0, 0, 0, 0, 0, 0})
 		return
 	}
 	var host string
@@ -195,7 +241,7 @@ func (b *Balancer) handle(client net.Conn) {
 		}
 		host = net.IP(b16).String()
 	default:
-		_, _ = client.Write([]byte{5, 8, 0, 1, 0, 0, 0, 0, 0, 0})
+		_ = writeFull(client, []byte{5, 8, 0, 1, 0, 0, 0, 0, 0, 0})
 		return
 	}
 	pb, err := recvExact(client, 2)
@@ -203,8 +249,8 @@ func (b *Balancer) handle(client net.Conn) {
 		return
 	}
 	port := int(binary.BigEndian.Uint16(pb))
-	if host == "" || port == 0 {
-		_, _ = client.Write([]byte{5, 1, 0, 1, 0, 0, 0, 0, 0, 0})
+	if host == "" || len(host) > 255 || port == 0 {
+		_ = writeFull(client, []byte{5, 1, 0, 1, 0, 0, 0, 0, 0, 0})
 		return
 	}
 	// failover across up to 3 healthy upstreams
@@ -212,12 +258,16 @@ func (b *Balancer) handle(client net.Conn) {
 	var upstream *Instance
 	var uconn net.Conn
 	for attempt := 0; attempt < 3; attempt++ {
+		remaining := time.Until(deadline)
+		if remaining <= 0 { break }
+		attemptTimeout := 5 * time.Second
+		if remaining < attemptTimeout { attemptTimeout = remaining }
 		cand := b.pick(tried)
 		if cand == nil {
 			break
 		}
 		tried[cand.Name] = true
-		c, err := DialSOCKS5("127.0.0.1", cand.Port, host, port, 15*time.Second, "", "")
+		c, err := DialSOCKS5("127.0.0.1", cand.Port, host, port, attemptTimeout, "", "")
 		if err != nil {
 			continue
 		}
@@ -225,14 +275,14 @@ func (b *Balancer) handle(client net.Conn) {
 		break
 	}
 	if uconn == nil {
-		client.Write([]byte{5, 1, 0, 1, 0, 0, 0, 0, 0, 0})
+		_ = writeFull(client, []byte{5, 1, 0, 1, 0, 0, 0, 0, 0, 0})
 		return
 	}
 	defer uconn.Close()
 	var portOut [2]byte
 	binary.BigEndian.PutUint16(portOut[:], uint16(b.port))
-	client.Write(append([]byte{5, 0, 0, 1, 0, 0, 0, 0}, portOut[:]...))
-	client.SetDeadline(time.Time{})
+	if err := writeFull(client, append([]byte{5, 0, 0, 1, 0, 0, 0, 0}, portOut[:]...)); err != nil { return }
+	if err := client.SetDeadline(time.Time{}); err != nil { return }
 	relay(client, uconn, upstream.Name)
 }
 
@@ -247,24 +297,34 @@ func containsByte(b []byte, c byte) bool {
 
 func relay(a, b net.Conn, name string) {
 	done := make(chan struct{}, 2)
+	var deadlineMu sync.Mutex
+	touch := func() {
+		deadlineMu.Lock()
+		deadline := time.Now().Add(2 * time.Minute)
+		_ = a.SetDeadline(deadline)
+		_ = b.SetDeadline(deadline)
+		deadlineMu.Unlock()
+	}
 	pump := func(src, dst net.Conn) {
 		defer func() { done <- struct{}{} }()
-		buf := make([]byte, 65536)
+		buf := make([]byte, 32*1024)
 		for {
 			n, err := src.Read(buf)
 			if n > 0 {
-				if _, werr := dst.Write(buf[:n]); werr != nil {
-					return
-				}
+				touch()
+				if werr := writeFull(dst, buf[:n]); werr != nil { break }
 			}
-			if err != nil {
-				return
-			}
+			if err != nil { break }
 		}
+		if cw, ok := dst.(interface{ CloseWrite() error }); ok { _ = cw.CloseWrite() }
 	}
+	_ = a.SetDeadline(time.Now().Add(2 * time.Minute))
+	_ = b.SetDeadline(time.Now().Add(2 * time.Minute))
 	go pump(a, b)
 	go pump(b, a)
 	<-done
 	<-done
+	_ = a.Close()
+	_ = b.Close()
 }
 

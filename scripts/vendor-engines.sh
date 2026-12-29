@@ -47,11 +47,12 @@ vendor_engine() {
   echo "==> vendor $key @ ${commit:0:9}"
   rm -rf "$dst"
   mkdir -p "$dst"
-  git -C "$dir" archive "$commit" \
-    | tar -x -C "$dst" --exclude=.github --exclude=.codegraph --exclude=docs --exclude=docker
+  git -C "$dir" archive "$commit" | tar -x -C "$dst"
+  rm -rf "$dst/.github" "$dst/.codegraph" "$dst/docs" "$dst/docker"
   find "$dst" -name .gitignore -delete
   find "$dst" -name .gitattributes -delete
   echo "$commit" > "$dst/.upstream-commit"
+  (cd "$dst" && find . -type f ! -name '.upstream-commit' ! -name '.upstream-files.sha256' -print0 | sort -z | xargs -0 sha256sum > .upstream-files.sha256)
 }
 
 vendor_soar_license() {
@@ -61,6 +62,7 @@ vendor_soar_license() {
   echo "==> soar LICENSE @ ${commit:0:9}"
   git -C "$dir" show "$commit:LICENSE" > "$ROOT/engines/soar-client/LICENSE"
   echo "$commit" > "$ROOT/engines/soar-client/.upstream-commit"
+  (cd "$ROOT/engines/soar-client" && find . -type f ! -name '.upstream-commit' ! -name '.upstream-files.sha256' -print0 | sort -z | xargs -0 sha256sum > .upstream-files.sha256)
 }
 
 if [ "$#" -eq 0 ]; then

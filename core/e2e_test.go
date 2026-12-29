@@ -61,11 +61,12 @@ func portOpen(p int) bool {
 func newFakeProfiles(t *testing.T, names ...string) (profiles, data, bin string) {
 	t.Helper()
 	profiles, data = setup(t)
+	SaveSettings(data, map[string]any{"port_base": freePort(t)})
 	bin = buildFakeEngine(t)
 	SaveEngine(data, "masterdns", map[string]any{"binary": bin})
 	for _, n := range names {
 		if ok, msg := CreateServer(profiles, data, map[string]any{"name": n, "engine": "masterdns",
-			"domains": "a.test.com", "key": "k12345678", "method": 1}); !ok {
+			"domains": n + ".test.com", "key": "k12345678", "method": 1}); !ok {
 			t.Fatal(msg)
 		}
 	}
@@ -165,6 +166,7 @@ func TestStopDuringSmartTest(t *testing.T) {
 func TestMissingEngineReportsReason(t *testing.T) {
 	profiles, data := setup(t)
 	SaveEngine(data, "masterdns", map[string]any{"binary": filepath.Join(t.TempDir(), "gone.exe")})
+	SaveSettings(data, map[string]any{"port_base": freePort(t)})
 	CreateServer(profiles, data, map[string]any{"name": "x1", "engine": "masterdns",
 		"domains": "a.test.com", "key": "k12345678", "method": 1})
 	m := NewManager(profiles, data)

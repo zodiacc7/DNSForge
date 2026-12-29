@@ -3,10 +3,15 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"runtime"
+	"io"
 	"os"
 	"path/filepath"
+	"strings"
+	"sort"
 
 	"dnsforge/core"
+	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // App is the Wails binding layer: thin methods over core.Manager.
@@ -15,6 +20,7 @@ type App struct {
 	mgr         *core.Manager
 	dataDir     string
 	profilesDir string
+	startupErr  string
 }
 
 func NewApp() *App {
@@ -26,8 +32,8 @@ func (a *App) startup(ctx context.Context) {
 	base := userDataDir()
 	a.dataDir = filepath.Join(base, "data")
 	a.profilesDir = filepath.Join(base, "profiles")
-	_ = os.MkdirAll(a.dataDir, 0o755)
-	_ = os.MkdirAll(a.profilesDir, 0o755)
+	if err := os.MkdirAll(a.dataDir, 0o700); err != nil { a.startupErr = err.Error(); return }
+	if err := os.MkdirAll(a.profilesDir, 0o700); err != nil { a.startupErr = err.Error(); return }
 	a.mgr = core.NewManager(a.profilesDir, a.dataDir)
 }
 
@@ -38,12 +44,12 @@ func (a *App) shutdown(ctx context.Context) {
 }
 
 func userDataDir() string {
-	// engines may also live next to the exe; profiles/data always in user config
-	if cfg, err := os.UserConfigDir(); err == nil {
-		return filepath.Join(cfg, "DNSForge")
+	exe, err := os.Executable()
+	if err == nil {
+		return filepath.Join(filepath.Dir(exe), "DNSForge_Data")
 	}
-	home, _ := os.UserHomeDir()
-	return filepath.Join(home, ".dnsforge")
+	wd, _ := os.Getwd()
+	return filepath.Join(wd, "DNSForge_Data")
 }
 
 type Result struct {
@@ -57,9 +63,17 @@ func res(ok bool, msg string) Result { return Result{OK: ok, Msg: msg} }
 
 func (a *App) GetState() core.State {
 	if a.mgr == nil {
-		return core.State{Mode: "idle", Version: core.Version}
+		return core.State{Mode: "idle", Detail: a.startupErr, Version: core.Version}
 	}
-	return a.mgr.State()
+	state := a.mgr.State()
+	settings, settingsErr := core.LoadSettingsChecked(a.dataDir)
+	if settingsErr != nil {
+		state.Detail = "settings error: " + settingsErr.Error()
+	} else {
+		state.Settings = settings
+	}
+	state.Settings = redactSettings(state.Settings)
+	return state
 }
 
 func (a *App) StartTest() Result {
@@ -67,6 +81,18 @@ func (a *App) StartTest() Result {
 		return res(false, "not ready")
 	}
 	ok, msg := a.mgr.StartTest(nil)
+	return res(ok, msg)
+}
+
+func (a *App) TestServer(name string) Result {
+	if a.mgr == nil {
+		return res(false, "not ready")
+	}
+	name = core.SafeName(name)
+	if name == "" {
+		return res(false, "invalid server name")
+	}
+	ok, msg := a.mgr.StartTest([]string{name})
 	return res(ok, msg)
 }
 
@@ -101,55 +127,106 @@ func (a *App) DisconnectAll() Result {
 }
 
 func (a *App) CreateServer(p map[string]any) Result {
+	if a.mgr == nil { return res(false, a.startupErr) }
+	if !a.mgr.CanCreateProfile() { return res(false, "stop Smart Test before creating a server") }
 	ok, msg := core.CreateServer(a.profilesDir, a.dataDir, p)
 	return res(ok, msg)
 }
 
 func (a *App) UpdateServer(p map[string]any) Result {
+	if a.mgr == nil { return res(false, a.startupErr) }
+	rawName, _ := p["name"].(string)
+	name := core.SafeName(rawName)
+	if !a.mgr.CanModifyServer(name) { return res(false, "stop the server before editing its profile") }
 	ok, msg := core.UpdateServer(a.profilesDir, a.dataDir, p)
 	return res(ok, msg)
 }
 
 func (a *App) DeleteServer(name string) Result {
-	if a.mgr != nil {
-		a.mgr.StopInstance(name)
-	}
+	if a.mgr == nil { return res(false, a.startupErr) }
+	if !a.mgr.BeginDeleteServer(name) { return res(false, "stop Smart Test or connection before deleting a server") }
+	defer a.mgr.EndDelete()
 	ok, msg := core.DeleteServer(a.profilesDir, name)
 	return res(ok, msg)
 }
 
-// GetServerDetail returns raw config fields for the edit form (key included —
-// it never leaves the machine).
+// GetServerDetail returns editable profile fields without exposing the stored key.
+func (a *App) DeleteAllServers() Result {
+	if a.mgr == nil { return res(false, a.startupErr) }
+	a.mgr.BeginDeleteAll()
+	defer a.mgr.EndDelete()
+	entries, err := os.ReadDir(a.profilesDir)
+	if err != nil && !os.IsNotExist(err) { return res(false, err.Error()) }
+	for _, entry := range entries {
+		if entry.IsDir() {
+			if err := os.RemoveAll(filepath.Join(a.profilesDir, entry.Name())); err != nil {
+				return res(false, err.Error())
+			}
+		}
+	}
+	return res(true, "all servers deleted")
+}
+
 func (a *App) GetServerDetail(name string) map[string]any {
 	sv := core.GetServer(a.profilesDir, a.dataDir, name)
 	if sv == nil {
 		return map[string]any{"error": "no such server"}
 	}
-	raw, _ := os.ReadFile(sv.ConfigPath)
-	cfg := core.TOMLParse(string(raw))
+	raw, err := os.ReadFile(sv.ConfigPath)
+	if err != nil { return map[string]any{"error": err.Error()} }
+	cfg, parseErr := core.TOMLParseChecked(string(raw))
+	if parseErr != nil { return map[string]any{"error": parseErr.Error()} }
 	meta := map[string]any{}
 	if b, err := os.ReadFile(filepath.Join(sv.Dir, "server.json")); err == nil {
-		_ = jsonUnmarshal(b, &meta)
+		if err := jsonUnmarshal(b, &meta); err != nil { return map[string]any{"error": err.Error()} }
+	} else if !os.IsNotExist(err) {
+		return map[string]any{"error": err.Error()}
 	}
 	extra, _ := meta["extra_overrides"].(map[string]any)
 	resText := ""
 	if sv.ResolversFile != "" {
-		if b, err := os.ReadFile(sv.ResolversFile); err == nil {
-			resText = string(b)
-		}
+		b, err := os.ReadFile(sv.ResolversFile)
+		if err != nil { return map[string]any{"error": err.Error()} }
+		resText = string(b)
 	}
 	return map[string]any{
 		"name": name, "engine": sv.Engine,
 		"domains":        sv.Domains,
-		"key":            cfg["ENCRYPTION_KEY"],
 		"method":         cfg["DATA_ENCRYPTION_METHOD"],
 		"overrides":      extra,
 		"resolvers_text": resText,
+		"resolver_set": sv.ResolverSet,
 	}
 }
 
+func (a *App) SelectEngineBinary(engine string) map[string]any {
+	if _, ok := core.LoadEngines(a.dataDir)[engine]; !ok { return map[string]any{"ok": false, "error": "unknown engine"} }
+	pattern := "*"
+	if runtime.GOOS == "windows" { pattern = "*.exe" }
+	path, err := wailsruntime.OpenFileDialog(a.ctx, wailsruntime.OpenDialogOptions{
+		Title: "Select " + engine + " executable",
+		Filters: []wailsruntime.FileFilter{{DisplayName: "Executable", Pattern: pattern}},
+	})
+	if err != nil { return map[string]any{"ok": false, "error": err.Error()} }
+	if path == "" { return map[string]any{"ok": false, "cancelled": true} }
+	return a.SaveEngineBinary(engine, path)
+}
+
 func (a *App) SaveEngineBinary(engine, binary string) map[string]any {
-	engines := core.SaveEngine(a.dataDir, engine, map[string]any{"binary": binary})
+	if binary != "" {
+		st, err := os.Stat(binary)
+		if err != nil { return map[string]any{"ok": false, "error": err.Error()} }
+		if !st.Mode().IsRegular() { return map[string]any{"ok": false, "error": "engine path must be a regular file"} }
+		if runtime.GOOS == "windows" && strings.ToLower(filepath.Ext(binary)) != ".exe" {
+			return map[string]any{"ok": false, "error": "Windows engine executable must have an .exe extension"}
+		}
+		if runtime.GOOS != "windows" && st.Mode().Perm()&0o111 == 0 {
+			return map[string]any{"ok": false, "error": "engine file is not executable"}
+		}
+		if abs, err := filepath.Abs(binary); err == nil { binary = abs }
+	}
+	engines, err := core.SaveEngineChecked(a.dataDir, engine, map[string]any{"binary": binary})
+	if err != nil { return map[string]any{"ok": false, "error": err.Error()} }
 	return map[string]any{"ok": true, "engines": engines}
 }
 
@@ -166,25 +243,126 @@ func (a *App) SaveTemplate(engine, template string) Result {
 	return res(true, "template saved")
 }
 
+func redactSettings(settings map[string]any) map[string]any {
+	if settings == nil { return nil }
+	out := make(map[string]any, len(settings)+1)
+	for k, v := range settings { out[k] = v }
+	user, _ := out["socks_user"].(string)
+	pass, _ := out["socks_pass"].(string)
+	out["socks_auth_enabled"] = user != "" && pass != ""
+	out["socks_pass"] = ""
+	return out
+}
+
 func (a *App) SaveSettings(updates map[string]any) map[string]any {
-	return map[string]any{"ok": true, "settings": core.SaveSettings(a.dataDir, updates)}
+	settings, err := core.SaveSettingsChecked(a.dataDir, updates)
+	if err != nil { return map[string]any{"ok": false, "error": err.Error(), "settings": redactSettings(settings)} }
+	return map[string]any{"ok": true, "settings": redactSettings(settings)}
 }
 
 // GetLog tails the launcher log of one server.
+func (a *App) ImportProfiles(text, engine string) Result {
+	if a.mgr == nil { return res(false, "not ready") }
+	ok, msg := core.ImportShareLinks(a.profilesDir, a.dataDir, text, engine)
+	return res(ok, msg)
+}
+
+func (a *App) GetResolverSets() []map[string]string {
+	dir := filepath.Join(a.dataDir, "resolver-sets")
+	entries, err := os.ReadDir(dir)
+	if err != nil { return []map[string]string{} }
+	out := []map[string]string{}
+	for _, entry := range entries {
+		if entry.IsDir() || filepath.Ext(entry.Name()) != ".txt" { continue }
+		name := strings.TrimSuffix(entry.Name(), ".txt")
+		b, _ := os.ReadFile(filepath.Join(dir, entry.Name()))
+		out = append(out, map[string]string{"name": name, "text": string(b)})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i]["name"] < out[j]["name"] })
+	return out
+}
+
+func (a *App) SaveResolverSet(name, text string) Result {
+	name = core.SafeName(name)
+	if name == "" { return res(false, "invalid resolver set name") }
+	if strings.TrimSpace(text) == "" { return res(false, "resolver set cannot be empty") }
+	dir := filepath.Join(a.dataDir, "resolver-sets")
+	if err := os.MkdirAll(dir, 0o700); err != nil { return res(false, err.Error()) }
+	if err := core.WriteFileAtomic(filepath.Join(dir, name+".txt"), []byte(strings.TrimSpace(text)+"\n"), 0o600); err != nil {
+		return res(false, err.Error())
+	}
+	return res(true, "resolver set saved")
+}
+
+func (a *App) DeleteResolverSet(name string) Result {
+	name = core.SafeName(name)
+	if name == "" { return res(false, "invalid resolver set name") }
+	for _, server := range core.ListServers(a.profilesDir, a.dataDir) {
+		if server.ResolverSet == name { return res(false, "resolver set is assigned to server: "+server.Name) }
+	}
+	path := filepath.Join(a.dataDir, "resolver-sets", name+".txt")
+	if err := os.Remove(path); err != nil { return res(false, err.Error()) }
+	return res(true, "resolver set deleted")
+}
+
+func (a *App) GetResolvers() string {
+	if a.profilesDir == "" { return "" }
+	b, _ := os.ReadFile(filepath.Join(filepath.Dir(a.profilesDir), "resolvers.txt"))
+	return string(b)
+}
+
+func (a *App) SaveResolvers(text string) Result {
+	if a.profilesDir == "" { return res(false, "not ready") }
+	path := filepath.Join(filepath.Dir(a.profilesDir), "resolvers.txt")
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil { return res(false, err.Error()) }
+	if err := core.WriteFileAtomic(path, []byte(text), 0o600); err != nil { return res(false, err.Error()) }
+	return res(true, "resolvers saved")
+}
+
+func tailFile(path string, limit int64) string {
+	f, err := os.Open(path)
+	if err != nil { return "" }
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil { return "" }
+	start := st.Size() - limit
+	if start < 0 { start = 0 }
+	if _, err := f.Seek(start, 0); err != nil { return "" }
+	b, err := io.ReadAll(io.LimitReader(f, limit))
+	if err != nil { return "" }
+	return string(b)
+}
+
 func (a *App) GetLog(name string) string {
 	sv := core.GetServer(a.profilesDir, a.dataDir, name)
-	if sv == nil {
-		return ""
+	if sv == nil { return "" }
+	var out strings.Builder
+	for _, file := range []string{"launcher.log", "client.log"} {
+		content := tailFile(filepath.Join(sv.Dir, "run", file), 16000)
+		if content != "" {
+			out.WriteString("===== " + file + " =====\n")
+			out.WriteString(content)
+			out.WriteString("\n\n")
+		}
 	}
-	p := filepath.Join(sv.Dir, "run", "launcher.log")
-	b, err := os.ReadFile(p)
-	if err != nil {
-		return ""
+	return out.String()
+}
+
+func (a *App) GetAllLogs() string {
+	servers := core.ListServers(a.profilesDir, a.dataDir)
+	var out strings.Builder
+	for _, sv := range servers {
+		for _, file := range []string{"launcher.log", "client.log"} {
+			content := tailFile(filepath.Join(sv.Dir, "run", file), 12000)
+			if content == "" { continue }
+			out.WriteString("===== " + sv.Name + " / " + file + " =====\n")
+			out.WriteString(content)
+			out.WriteString("\n\n")
+		}
 	}
-	s := string(b)
-	if len(s) > 8000 {
-		s = s[len(s)-8000:]
-	}
+	if out.Len() == 0 { return "" }
+	s := out.String()
+	if len(s) > 200000 { s = s[len(s)-200000:] }
 	return s
 }
 

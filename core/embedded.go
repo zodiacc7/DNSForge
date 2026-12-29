@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"io/fs"
 	"os"
+	"time"
 	"path/filepath"
 )
 
@@ -43,11 +44,14 @@ func extractEmbeddedEngine(name string) (path string, ok bool) {
 	sum := sha256.Sum256(data)
 	dir := filepath.Join(engineCacheRoot(), hex.EncodeToString(sum[:8]))
 	target := filepath.Join(dir, name)
-	if st, err := os.Stat(target); err == nil && st.Size() == int64(len(data)) {
-		return target, true
+	if st, err := os.Stat(target); err == nil && st.Mode().IsRegular() && st.Size() == int64(len(data)) {
+		if cached, readErr := os.ReadFile(target); readErr == nil {
+			cachedSum := sha256.Sum256(cached)
+			if cachedSum == sum { return target, true }
+		}
 	}
 
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", false
 	}
 	// Write to a temp file and rename, so a half-written engine is never used.
@@ -56,18 +60,40 @@ func extractEmbeddedEngine(name string) (path string, ok bool) {
 		return "", false
 	}
 	tmpName := tmp.Name()
+	if err := tmp.Chmod(0o700); err != nil { _ = tmp.Close(); _ = os.Remove(tmpName); return "", false }
 	_, werr := tmp.Write(data)
+	syncErr := tmp.Sync()
 	cerr := tmp.Close()
-	if werr != nil || cerr != nil {
+	if werr != nil || syncErr != nil || cerr != nil {
 		_ = os.Remove(tmpName)
 		return "", false
 	}
-	_ = os.Chmod(tmpName, 0o755)
 	if err := os.Rename(tmpName, target); err != nil {
-		_ = os.Remove(tmpName)
-		return "", false
+		if removeErr := os.Remove(target); removeErr != nil && !os.IsNotExist(removeErr) {
+			_ = os.Remove(tmpName)
+			return "", false
+		}
+		if retryErr := os.Rename(tmpName, target); retryErr != nil {
+			_ = os.Remove(tmpName)
+			return "", false
+		}
 	}
+	cleanupEngineCache(engineCacheRoot(), dir)
 	return target, true
+}
+
+func cleanupEngineCache(root, keep string) {
+	entries, err := os.ReadDir(root)
+	if err != nil { return }
+	cutoff := time.Now().Add(-30 * 24 * time.Hour)
+	for _, entry := range entries {
+		if !entry.IsDir() { continue }
+		path := filepath.Join(root, entry.Name())
+		if path == keep { continue }
+		if st, err := os.Stat(path); err == nil && st.ModTime().Before(cutoff) {
+			_ = os.RemoveAll(path)
+		}
+	}
 }
 
 // engineCacheRoot is %LOCALAPPDATA%\DNSForge\engines on Windows (the OS user

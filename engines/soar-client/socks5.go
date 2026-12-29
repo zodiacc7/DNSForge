@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net"
 	"sync"
+	"time"
 )
 
 // SOCKS5 (RFC 1928) server: no-auth and CONNECT only. Each CONNECT is opened
@@ -34,6 +35,10 @@ func serveSOCKS5(ln net.Listener, dial dialFunc, logger *slog.Logger) error {
 	for {
 		c, err := ln.Accept()
 		if err != nil {
+			if ne, ok := err.(net.Error); ok && ne.Temporary() {
+				time.Sleep(100 * time.Millisecond)
+				continue
+			}
 			return err
 		}
 		go func() {
@@ -46,6 +51,7 @@ func serveSOCKS5(ln net.Listener, dial dialFunc, logger *slog.Logger) error {
 
 func handleSOCKS5(c net.Conn, dial dialFunc) error {
 	defer c.Close()
+	if err := c.SetDeadline(time.Now().Add(10 * time.Second)); err != nil { return err }
 
 	// greeting: VER NMETHODS METHODS...
 	hdr := make([]byte, 2)
@@ -60,10 +66,10 @@ func handleSOCKS5(c net.Conn, dial dialFunc) error {
 		return err
 	}
 	if !contains(methods, methodNoAuth) {
-		_, _ = c.Write([]byte{socksVersion, methodNoAcc})
+		_ = writeAll(c, []byte{socksVersion, methodNoAcc})
 		return errors.New("client offered no auth method we support")
 	}
-	if _, err := c.Write([]byte{socksVersion, methodNoAuth}); err != nil {
+	if err := writeAll(c, []byte{socksVersion, methodNoAuth}); err != nil {
 		return err
 	}
 
@@ -115,7 +121,9 @@ func handleSOCKS5(c net.Conn, dial dialFunc) error {
 	port := binary.BigEndian.Uint16(pb)
 	target := net.JoinHostPort(host, fmt.Sprint(port))
 
-	upstream, err := dial(context.Background(), "tcp", target)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	upstream, err := dial(ctx, "tcp", target)
+	cancel()
 	if err != nil {
 		reply(c, repFailure)
 		return fmt.Errorf("dial %s: %w", target, err)
@@ -125,41 +133,62 @@ func handleSOCKS5(c net.Conn, dial dialFunc) error {
 	if err := reply(c, repSucceeded); err != nil {
 		return err
 	}
+	if err := c.SetDeadline(time.Time{}); err != nil { return err }
 	relay(c, upstream)
 	return nil
 }
 
 // reply sends a SOCKS5 reply with a zero bound address.
+func writeAll(c net.Conn, data []byte) error {
+	for len(data) > 0 {
+		n, err := c.Write(data)
+		if err != nil { return err }
+		if n == 0 { return io.ErrShortWrite }
+		data = data[n:]
+	}
+	return nil
+}
+
 func reply(c net.Conn, rep byte) error {
-	_, err := c.Write([]byte{socksVersion, rep, 0x00, atypIPv4, 0, 0, 0, 0, 0, 0})
-	return err
+	return writeAll(c, []byte{socksVersion, rep, 0x00, atypIPv4, 0, 0, 0, 0, 0, 0})
 }
 
 func relay(a, b net.Conn) {
 	var wg sync.WaitGroup
+	var touchMu sync.Mutex
+	touch := func() {
+		touchMu.Lock()
+		deadline := time.Now().Add(2 * time.Minute)
+		_ = a.SetDeadline(deadline)
+		_ = b.SetDeadline(deadline)
+		touchMu.Unlock()
+	}
+	pump := func(dst, src net.Conn) {
+		defer wg.Done()
+		buf := make([]byte, 32*1024)
+		for {
+			n, err := src.Read(buf)
+			if n > 0 {
+				touch()
+				if werr := writeAll(dst, buf[:n]); werr != nil { break }
+			}
+			if err != nil { break }
+		}
+		if cw, ok := dst.(interface{ CloseWrite() error }); ok { _ = cw.CloseWrite() }
+	}
+	_ = a.SetDeadline(time.Now().Add(2 * time.Minute))
+	_ = b.SetDeadline(time.Now().Add(2 * time.Minute))
 	wg.Add(2)
-	go func() {
-		defer wg.Done()
-		_, _ = io.Copy(b, a)
-		if cw, ok := b.(interface{ CloseWrite() error }); ok {
-			_ = cw.CloseWrite()
-		}
-	}()
-	go func() {
-		defer wg.Done()
-		_, _ = io.Copy(a, b)
-		if cw, ok := a.(interface{ CloseWrite() error }); ok {
-			_ = cw.CloseWrite()
-		}
-	}()
+	go pump(b, a)
+	go pump(a, b)
 	wg.Wait()
+	_ = a.Close()
+	_ = b.Close()
 }
 
-func contains(list []byte, v byte) bool {
-	for _, x := range list {
-		if x == v {
-			return true
-		}
+func contains(values []byte, value byte) bool {
+	for _, item := range values {
+		if item == value { return true }
 	}
 	return false
 }

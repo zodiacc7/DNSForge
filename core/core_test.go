@@ -101,7 +101,7 @@ func TestProfileCRUD(t *testing.T) {
 	if sv.EncryptionMethod != int64(3) && sv.EncryptionMethod != float64(3) {
 		t.Fatalf("method: %#v", sv.EncryptionMethod)
 	}
-	if sv.KeyMasked != "kkkk…kkkk" || sv.InsecureOpen {
+	if sv.KeyMasked != "••••••••" || sv.InsecureOpen {
 		t.Fatalf("mask/open: %q %v", sv.KeyMasked, sv.InsecureOpen)
 	}
 	// duplicate rejected
