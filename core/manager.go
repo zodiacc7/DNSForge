@@ -1032,46 +1032,69 @@ func (m *Manager) monitor() {
 	for {
 		s := LoadSettings(m.Data)
 		wait := time.Duration(toInt(s["monitor_interval_s"], float64(5))) * time.Second
-		if wait < time.Second {
-			wait = time.Second
-		}
+		if wait < time.Second { wait = time.Second }
 		select {
-		case <-m.monStop:
-			return
+		case <-m.monStop: return
 		case <-time.After(wait):
 		}
 		m.mu.Lock()
 		insts := []*Instance{}
 		for _, i := range m.instances {
-			if i.Mode == "run" && i.Status != "failed" {
+			if i.Mode == "run" && (i.Status == "online" || i.Status == "unhealthy" || i.Status == "dead") {
 				insts = append(insts, i)
 			}
 		}
 		m.mu.Unlock()
-		if len(insts) == 0 {
-			continue
-		}
+		if len(insts) == 0 { continue }
+
 		timeout := time.Duration(toInt(s["probe_timeout_s"], float64(8))) * time.Second
+		concurrency := int(toInt(s["test_concurrency"], float64(3)))
+		if concurrency < 1 { concurrency = 1 }
+		if concurrency > 16 { concurrency = 16 }
+		sem := make(chan struct{}, concurrency)
+		var wg sync.WaitGroup
 		for _, inst := range insts {
-			ok, ms := ProbeViaSocks(inst.Port, "cp.cloudflare.com", "/generate_204", timeout)
-			m.mu.Lock()
-			if m.instances[inst.Name] == inst {
-				recordProbe(inst, ok, ms)
+			select {
+			case sem <- struct{}{}:
+			case <-m.monStop: return
 			}
-			m.mu.Unlock()
+			wg.Add(1)
+			go func(inst *Instance) {
+				defer wg.Done()
+				defer func(){ <-sem }()
+				ok, ms := ProbeViaSocks(inst.Port, "cp.cloudflare.com", "/generate_204", timeout)
+				m.mu.Lock()
+				if m.instances[inst.Name] == inst { recordProbe(inst, ok, ms) }
+				m.mu.Unlock()
+			}(inst)
 		}
+		wg.Wait()
+		if isClosed(m.monStop) { return }
 		if s["auto_restart"] == true {
 			maxRestarts := int(toInt(s["auto_restart_max"], float64(3)))
 			for _, inst := range insts {
 				m.mu.Lock()
 				restart := m.instances[inst.Name] == inst && inst.Status == "dead" && inst.Restarts < maxRestarts
+				if restart { inst.Status = "restarting" }
 				m.mu.Unlock()
-				if restart {
-					m.restartInstance(inst.Name, inst)
-				}
+				if restart { m.startRestart(inst.Name, inst) }
 			}
 		}
 	}
+}
+
+func (m *Manager) startRestart(name string, old *Instance) {
+	m.monMu.Lock()
+	if m.monClosing {
+		m.monMu.Unlock()
+		return
+	}
+	m.monWG.Add(1)
+	m.monMu.Unlock()
+	go func() {
+		defer m.monWG.Done()
+		m.restartInstance(name, old)
+	}()
 }
 
 // recordProbe updates an instance after a health probe. The caller holds m.mu.
@@ -1110,13 +1133,15 @@ func (m *Manager) restartInstance(name string, old *Instance) {
 		return
 	}
 	m.mu.Lock()
-	if m.instances[name] != old {
+	if m.instances[name] != old || isClosed(m.monStop) {
 		m.mu.Unlock()
 		return
 	}
 	m.stopInstance(name)
+	restarts := old.Restarts
+	if time.Since(old.startedAt) >= 10*time.Minute { restarts = 0 }
 	inst := &Instance{Name: name, Port: old.Port, Mode: "run", Status: "starting",
-		Restarts: old.Restarts + 1, startedAt: time.Now()}
+		Restarts: restarts + 1, startedAt: time.Now()}
 	m.instances[name] = inst
 	ok := m.launch(sv, inst)
 	if !ok {
