@@ -71,9 +71,14 @@ const (
 )
 
 func NewManager(profilesDir, dataDir string) *Manager {
+	results := LoadResults(dataDir)
+	lastTest := float64(0)
+	for _, result := range results {
+		if ts, ok := result["tested_at"].(float64); ok && ts > lastTest { lastTest = ts }
+	}
 	return &Manager{
 		Profiles: profilesDir, Data: dataDir,
-		results:   LoadResults(dataDir),
+		mode: "idle", results: results, lastTest: lastTest,
 		instances: map[string]*Instance{},
 		cancel:    make(chan struct{}),
 		monStop:   make(chan struct{}),
@@ -97,7 +102,7 @@ type State struct {
 	Version   string                    `json:"version"`
 }
 
-const Version = "0.4.0"
+var Version = "0.4.0"
 
 // State is a snapshot for the UI. The lock is held only while copying
 // in-memory state; disk reads happen after it is released.
@@ -344,19 +349,18 @@ func (m *Manager) launch(sv *Server, inst *Instance) bool {
 // waitPort polls until the local port accepts connections, the timeout passes,
 // or cancel is closed. A nil cancel never fires.
 func waitPort(port int, timeout time.Duration, cancel <-chan struct{}) bool {
+	return waitPortOrExit(port, timeout, cancel, nil)
+}
+
+func waitPortOrExit(port int, timeout time.Duration, cancel, done <-chan struct{}) bool {
 	deadline := time.Now().Add(timeout)
 	for time.Now().Before(deadline) {
-		if isClosed(cancel) {
-			return false
-		}
+		if isClosed(cancel) || isClosed(done) { return false }
 		conn, err := net.DialTimeout("tcp", "127.0.0.1:"+strconv.Itoa(port), 600*time.Millisecond)
-		if err == nil {
-			conn.Close()
-			return true
-		}
+		if err == nil { _ = conn.Close(); return true }
 		select {
-		case <-cancel:
-			return false
+		case <-cancel: return false
+		case <-done: return false
 		case <-time.After(400 * time.Millisecond):
 		}
 	}
@@ -364,23 +368,24 @@ func waitPort(port int, timeout time.Duration, cancel <-chan struct{}) bool {
 }
 
 func waitPortProgress(port int, timeout time.Duration, cancel <-chan struct{}, progress func(time.Duration)) bool {
+	return waitPortProgressOrExit(port, timeout, cancel, nil, progress)
+}
+
+func waitPortProgressOrExit(port int, timeout time.Duration, cancel, done <-chan struct{}, progress func(time.Duration)) bool {
 	started := time.Now()
 	deadline := started.Add(timeout)
 	lastUpdate := time.Time{}
 	for time.Now().Before(deadline) {
-		if isClosed(cancel) { return false }
+		if isClosed(cancel) || isClosed(done) { return false }
 		if progress != nil && time.Since(lastUpdate) >= time.Second {
 			progress(time.Since(started))
 			lastUpdate = time.Now()
 		}
 		conn, err := net.DialTimeout("tcp", "127.0.0.1:"+strconv.Itoa(port), 600*time.Millisecond)
-		if err == nil {
-			_ = conn.Close()
-			return true
-		}
+		if err == nil { _ = conn.Close(); return true }
 		select {
-		case <-cancel:
-			return false
+		case <-cancel: return false
+		case <-done: return false
 		case <-time.After(400 * time.Millisecond):
 		}
 	}
@@ -640,7 +645,7 @@ func (m *Manager) runFunnel(only []string, cancel chan struct{}) {
 				return
 			}
 
-			up := waitPortProgress(inst.Port, waitFor, cancel, func(elapsed time.Duration) { m.setProgress(fmt.Sprintf("phase 2: %s — waiting for tunnel (%ds)", sv.Name, int(elapsed.Seconds()))) })
+			up := waitPortProgressOrExit(inst.Port, waitFor, cancel, inst.done, func(elapsed time.Duration) { m.setProgress(fmt.Sprintf("phase 2: %s — waiting for tunnel (%ds)", sv.Name, int(elapsed.Seconds()))) })
 			lat := []float64{}
 			fails := 0
 			if up && !isClosed(cancel) {
@@ -873,7 +878,7 @@ func (m *Manager) runConnect(mode string, count int, all []Server, cancel chan s
 		return inst, ok
 	}
 	waitOne := func(inst *Instance) bool {
-		up := waitPort(inst.Port, waitFor, cancel)
+		up := waitPortOrExit(inst.Port, waitFor, cancel, inst.done)
 		m.mu.Lock()
 		switch {
 		case isClosed(cancel):
@@ -1112,7 +1117,7 @@ func (m *Manager) restartInstance(name string, old *Instance) {
 	if !ok {
 		return
 	}
-	up := waitPort(inst.Port, 75*time.Second, m.monStop)
+	up := waitPortOrExit(inst.Port, 75*time.Second, m.monStop, inst.done)
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.instances[name] != inst {
