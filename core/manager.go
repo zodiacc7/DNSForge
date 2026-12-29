@@ -458,6 +458,12 @@ func (m *Manager) StopInstance(name string) {
 	m.stopInstance(name)
 }
 
+func (m *Manager) CanCreateProfile() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return !m.busy && !m.deleting && !m.closing && !m.stopping
+}
+
 func (m *Manager) CanModifyServer(name string) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
