@@ -4,12 +4,13 @@
 
 const $ = id => document.getElementById(id);
 let S = null, lang = "fa", editing = null, resolverSets = [], deleteAllArmed = false, pendingDelete = null;
+let theme = localStorage.getItem("dnsforge-theme") === "light" ? "light" : "dark";
 let serverTableSig = "", logOptionsSig = "", refreshBusy = false;
 let logRaw = "", logViewName = "", logViewAll = false, logRefreshBusy = false;
 
 const I18N = {
   fa: {
-    network:"اشتراک شبکه", networkHint:"تنظیم SOCKS5 برای دسترسی دستگاه‌های شبکه محلی.", bindAddress:"آدرس اتصال", proxyPort:"پورت", socksUser:"نام کاربری SOCKS5", socksPass:"رمز عبور SOCKS5", saveNetwork:"ذخیره تنظیمات شبکه", networkSecurity:"برای اشتراک LAN هر دو مشخصه احراز هویت اجباری است.", clearSocksAuth:"حذف مشخصات ذخیره‌شده SOCKS5", probeCount:"تعداد Probe", probeTimeout:"مهلت هر Probe (ثانیه)", downloadSize:"حجم تست سرعت (KB)", testConcurrency:"تعداد تست هم‌زمان", instanceWait:"مهلت راه‌اندازی موتور (ثانیه)", portBase:"پورت پایه موتور", monitorInterval:"فاصله بررسی سلامت (ثانیه)", restartLimit:"حداکثر ریستارت در هر بازه پایداری", autoRestart:"راه‌اندازی مجدد خودکار موتور", deleteAll:"حذف همه سرورها", showAll:"نمایش همه", resolverSet:"مجموعه Resolver", loadSet:"بارگذاری", saveSet:"ذخیره مجموعه", deleteSet:"حذف مجموعه", legacyResolvers:"Resolverهای قدیمی",
+    themeDark:"تیره", themeLight:"روشن", network:"اشتراک شبکه", networkHint:"تنظیم SOCKS5 برای دسترسی دستگاه‌های شبکه محلی.", bindAddress:"آدرس اتصال", proxyPort:"پورت", socksUser:"نام کاربری SOCKS5", socksPass:"رمز عبور SOCKS5", saveNetwork:"ذخیره تنظیمات شبکه", networkSecurity:"برای اشتراک LAN هر دو مشخصه احراز هویت اجباری است.", clearSocksAuth:"حذف مشخصات ذخیره‌شده SOCKS5", probeCount:"تعداد Probe", probeTimeout:"مهلت هر Probe (ثانیه)", downloadSize:"حجم تست سرعت (KB)", testConcurrency:"تعداد تست هم‌زمان", instanceWait:"مهلت راه‌اندازی موتور (ثانیه)", portBase:"پورت پایه موتور", monitorInterval:"فاصله بررسی سلامت (ثانیه)", restartLimit:"حداکثر ریستارت در هر بازه پایداری", autoRestart:"راه‌اندازی مجدد خودکار موتور", deleteAll:"حذف همه سرورها", showAll:"نمایش همه", resolverSet:"مجموعه Resolver", loadSet:"بارگذاری", saveSet:"ذخیره مجموعه", deleteSet:"حذف مجموعه", legacyResolvers:"Resolverهای قدیمی",
     test:"تست هوشمند", best:"اتصال بهترین سرور", multi:"اتصال چندسروره", stop:"قطع همه",
     multiNote:"اتصال‌های جدید بین تونل‌ها توزیع می‌شوند؛ پهنای‌باند یک اتصال واحد با هم جمع نمی‌شود.",
     soarKeyHint:"Base64 Ed25519 public key (32 bytes)",
@@ -156,10 +157,16 @@ function toast(m){ const el=document.getElementById("toast")||mkToast(); el.text
 function mkToast(){ const el=document.createElement("div"); el.id="toast"; el.className="toast";
   document.body.appendChild(el); return el; }
 
+function applyTheme(){
+  document.body.classList.toggle("light", theme === "light");
+  $("btn-theme").textContent = theme === "light" ? t("themeLight") : t("themeDark");
+}
+
 function applyLang(){
   document.documentElement.lang = lang;
   document.documentElement.dir = lang === "fa" ? "rtl" : "ltr";
   $("btn-lang").textContent = lang === "fa" ? "فارسی" : "English";
+  applyTheme();
   document.querySelectorAll("[data-i]").forEach(el => {
     const v = t(el.dataset.i);
     if (typeof v === "string") el.textContent = v;
@@ -416,6 +423,7 @@ $("btn-multi").onclick = async ()=>{
   const r = await api.connectMulti(n); toast(r.msg||""); };
 $("btn-stop").onclick = async ()=>{ const r = await api.stopAll(); toast(r.msg||""); };
 $("btn-lang").onclick = ()=>{ lang = lang==="fa" ? "en" : "fa"; applyLang(); render(); };
+$("btn-theme").onclick = ()=>{ theme = theme==="dark" ? "light" : "dark"; localStorage.setItem("dnsforge-theme",theme); applyTheme(); };
 $("sv-engine").addEventListener("change", syncEngineForm);
 
 $("btn-sv-save").onclick = async ()=>{
