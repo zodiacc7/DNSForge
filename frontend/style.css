@@ -49,3 +49,8 @@ html,body{height:100%;overflow:hidden}
 .table-controls input{max-width:280px}
 .table-controls select{min-width:170px}
 @media(max-width:420px){.table-controls{display:grid;grid-template-columns:1fr}.table-controls input,.table-controls select{max-width:none;width:100%}}
+
+.log-tools{margin-top:10px}
+.log-tools input{max-width:320px}
+.inline-check{display:flex;align-items:center;gap:7px;color:var(--mut);font-size:11px}
+.inline-check input{width:auto;accent-color:#2860ef}
