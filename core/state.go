@@ -175,13 +175,16 @@ func SaveSettings(dataDir string, updates map[string]any) map[string]any {
 	return s
 }
 
-func SaveResults(dataDir string, results map[string]map[string]any) {
+func SaveResultsChecked(dataDir string, results map[string]map[string]any) error {
 	resultsMu.Lock()
 	defer resultsMu.Unlock()
 	b, err := json.MarshalIndent(results, "", "  ")
-	if err == nil {
-		_ = atomicWriteFile(filepath.Join(dataDir, "results.json"), b, 0o600)
-	}
+	if err != nil { return err }
+	return atomicWriteFile(filepath.Join(dataDir, "results.json"), b, 0o600)
+}
+
+func SaveResults(dataDir string, results map[string]map[string]any) {
+	_ = SaveResultsChecked(dataDir, results)
 }
 
 func LoadResults(dataDir string) map[string]map[string]any {
