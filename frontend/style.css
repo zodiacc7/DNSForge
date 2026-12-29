@@ -38,3 +38,9 @@ html,body{height:100%;overflow:hidden}
   #tbl{table-layout:fixed}
   #tbl th,#tbl td{white-space:normal;overflow-wrap:anywhere;padding:9px 6px}
 }
+
+.modal-overlay{position:fixed;inset:0;background:#020611cc;display:none;place-items:center;z-index:30;padding:20px}
+.modal-card{width:min(420px,100%);background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:22px;box-shadow:0 18px 60px #000b}
+.modal-card h3{margin:0 0 12px;font-size:16px}
+.modal-card p{color:var(--mut);overflow-wrap:anywhere;margin:0 0 18px;font-size:13px}
+.modal-card .row{justify-content:flex-end}
