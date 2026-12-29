@@ -27,7 +27,7 @@ const I18N = {
     engines:"موتورها و باینری‌ها", logs:"لاگ سرور", show:"نمایش",
     modes:{idle:"خاموش",testing:"در حال تست",connecting:"در حال اتصال",best:"بهترین سرور",multi:"چندسروره"},
     srcCustom:"مسیر دستی", srcEmbedded:"داخل برنامه", srcDev:"clients/ (توسعه)", srcMissing:"پیدا نشد",
-    staleCustom:"⚠️ مسیر دستی ذخیره‌شده وجود ندارد؛ نسخه داخل برنامه استفاده می‌شود", staleResult:"نتیجه قدیمی", filterServers:"جستجوی سرورها...", filterLogs:"جستجوی لاگ...", autoRefreshLogs:"به‌روزرسانی خودکار", sortName:"نام", sortLatency:"کمترین تأخیر", sortSpeed:"بیشترین سرعت", noFilterResults:"موردی پیدا نشد", logButton:"لاگ", editButton:"ویرایش", deleteButton:"حذف", deleteConfirmTitle:"حذف سرور", cancelDelete:"انصراف", confirmDelete:"حذف قطعی", saveButton:"ذخیره", browseButton:"انتخاب فایل", noKey:"بدون کلید", notUsedSoar:"برای Soar استفاده نمی‌شود",
+    staleCustom:"⚠️ مسیر دستی ذخیره‌شده وجود ندارد؛ نسخه داخل برنامه استفاده می‌شود", staleResult:"نتیجه قدیمی", statusAlive:"آنلاین", statusFailed:"ناموفق", statusUnknown:"تست نشده", filterServers:"جستجوی سرورها...", filterLogs:"جستجوی لاگ...", autoRefreshLogs:"به‌روزرسانی خودکار", sortName:"نام", sortLatency:"کمترین تأخیر", sortSpeed:"بیشترین سرعت", noFilterResults:"موردی پیدا نشد", logButton:"لاگ", editButton:"ویرایش", deleteButton:"حذف", deleteConfirmTitle:"حذف سرور", cancelDelete:"انصراف", confirmDelete:"حذف قطعی", saveButton:"ذخیره", browseButton:"انتخاب فایل", noKey:"بدون کلید", notUsedSoar:"برای Soar استفاده نمی‌شود",
     resetEngine:"بازگشت به نسخه داخل برنامه", sureDel:"مطمئنی؟", reasonLbl:"علت:",
     openProxy:"⚠️ سرور با 0.0.0.0 و بدون احراز هویت — پروکسی باز روی شبکه!",
     delQ:"سرور حذف شود؟", multiQ:"چند سرور فعال شود؟", saved:"ذخیره شد",
@@ -52,7 +52,7 @@ const I18N = {
     engines:"Engines & binaries", logs:"Server log", show:"Show",
     modes:{idle:"Idle",testing:"Testing",connecting:"Connecting",best:"Best server",multi:"Multi-server"},
     srcCustom:"custom path", srcEmbedded:"built into DNSForge", srcDev:"clients/ (dev)", srcMissing:"not found",
-    staleCustom:"⚠️ the saved custom path does not exist; the built-in copy is used", staleResult:"stale result", filterServers:"Search servers...", filterLogs:"Search logs...", autoRefreshLogs:"Auto refresh", sortName:"Name", sortLatency:"Lowest latency", sortSpeed:"Highest speed", noFilterResults:"No matching servers", logButton:"log", editButton:"edit", deleteButton:"delete", deleteConfirmTitle:"Delete server", cancelDelete:"Cancel", confirmDelete:"Delete permanently", saveButton:"save", browseButton:"Browse", noKey:"no key", notUsedSoar:"Not used by Soar",
+    staleCustom:"⚠️ the saved custom path does not exist; the built-in copy is used", staleResult:"stale result", statusAlive:"Online", statusFailed:"Failed", statusUnknown:"Not tested", filterServers:"Search servers...", filterLogs:"Search logs...", autoRefreshLogs:"Auto refresh", sortName:"Name", sortLatency:"Lowest latency", sortSpeed:"Highest speed", noFilterResults:"No matching servers", logButton:"log", editButton:"edit", deleteButton:"delete", deleteConfirmTitle:"Delete server", cancelDelete:"Cancel", confirmDelete:"Delete permanently", saveButton:"save", browseButton:"Browse", noKey:"no key", notUsedSoar:"Not used by Soar",
     resetEngine:"use built-in copy", sureDel:"Sure?", reasonLbl:"Reason:",
     openProxy:"⚠️ Server with 0.0.0.0 and no auth — open proxy on your LAN!",
     delQ:"Delete this server?", multiQ:"How many servers?", saved:"Saved",
@@ -242,9 +242,9 @@ function render(){
     const testedAt = Number(r.tested_at || S.last_test_ts || 0);
     const stale = testedAt > 0 && (Date.now()/1000-testedAt) > 900;
     const state = stale ? `<span class="badge b-warn" title="${esc(t("staleResult"))}: ${esc(ago(testedAt))}">${esc(t("staleResult"))}</span>`
-      : r.alive ? `<span class="badge b-ok">🟢</span>`
-      : r.reason ? `<span class="badge b-bad" title="${esc(r.reason)}">🔴</span>
-          <div class="mut small" style="white-space:normal">${esc(r.reason)}</div>` : `<span class="badge b-mut">—</span>`;
+      : r.alive ? `<span class="badge b-ok">${esc(t("statusAlive"))}</span>`
+      : r.reason ? `<span class="badge b-bad" title="${esc(r.reason)}">${esc(t("statusFailed"))}</span>
+          <div class="mut small" style="white-space:normal">${esc(r.reason)}</div>` : `<span class="badge b-mut">${esc(t("statusUnknown"))}</span>`;
     const run = inst ? ` <span class="badge ${inst.status==="online"?"b-ok":inst.status==="unhealthy"?"b-warn":"b-bad"}">${inst.status}</span>` : "";
     const tr = document.createElement("tr");
     tr.dataset.name=String(sv.name||"").toLowerCase();
