@@ -115,11 +115,8 @@ func DialSOCKS5(proxyHost string, proxyPort int, targetHost string, targetPort i
 // Returns status code and elapsed ms.
 func ProbeHTTP(conn net.Conn, host, path string, timeout time.Duration) (int, float64, error) {
 	start := time.Now()
-	conn.SetDeadline(time.Now().Add(timeout))
+	if err := conn.SetDeadline(time.Now().Add(timeout)); err != nil { return 0, 0, err }
 	req := fmt.Sprintf("GET %s HTTP/1.1\r\nHost: %s\r\nUser-Agent: dnsforge-probe/1\r\nConnection: close\r\n\r\n", path, host)
-	if _, err := conn.Write([]byte(req)); err != nil {
-		return 0, 0, err
-	}
 	if err := writeFull(conn, []byte(req)); err != nil { return 0, 0, err }
 	buf := make([]byte, 4096)
 	head := make([]byte, 0, 8192)
@@ -162,7 +159,7 @@ func DownloadViaSocks(port int, host, path string, maxBytes int, timeout time.Du
 	}
 	defer conn.Close()
 	start := time.Now()
-	conn.SetDeadline(time.Now().Add(timeout))
+	if err := conn.SetDeadline(time.Now().Add(timeout)); err != nil { return false, 0, 0 }
 	req := fmt.Sprintf("GET %s HTTP/1.1\r\nHost: %s\r\nUser-Agent: dnsforge-probe/1\r\nConnection: close\r\n\r\n", path, host)
 	if _, err = conn.Write([]byte(req)); err != nil {
 		return false, 0, 0
