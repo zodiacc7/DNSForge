@@ -218,10 +218,25 @@ func (m *Manager) launch(sv *Server, inst *Instance) bool {
 		inst.LastError = "engine not found: not embedded in this build and no valid Engines path"
 		return false
 	}
+	addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(inst.Port))
+	probe, err := net.Listen("tcp", addr)
+	if err != nil {
+		inst.LastError = fmt.Sprintf("local port %s is already in use: %v", addr, err)
+		return false
+	}
+	_ = probe.Close()
+
 	runDir := filepath.Join(sv.Dir, "run")
-	_ = os.MkdirAll(runDir, 0o755)
-	cfgRaw, _ := os.ReadFile(sv.ConfigPath)
-	overrides := map[string]any{"LISTEN_PORT": inst.Port, "LISTEN_IP": "127.0.0.1"}
+	if err := os.MkdirAll(runDir, 0o755); err != nil {
+		inst.LastError = "create run directory: " + err.Error()
+		return false
+	}
+	cfgRaw, err := os.ReadFile(sv.ConfigPath)
+	if err != nil {
+		inst.LastError = "read profile config: " + err.Error()
+		return false
+	}
+	overrides := map[string]any{"LISTEN_PORT": inst.Port, "LISTEN_IP": "127.0.0.1", "SOCKS5_AUTH": false}
 	if inst.Mode == "test" {
 		for k, v := range map[string]any{
 			"LOCAL_DNS_ENABLED": false, "PACKET_DUPLICATION_COUNT": 1,
