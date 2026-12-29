@@ -35,6 +35,7 @@ type Instance struct {
 	losses      []int
 	startedAt   time.Time
 	kill        func()
+	done        chan struct{}
 }
 
 // Manager runs the engine instances, the smart test and the single-port balancer.
@@ -300,26 +301,31 @@ func (m *Manager) launch(sv *Server, inst *Instance) bool {
 		cmd.Stdout, cmd.Stderr = logFile, logFile
 	}
 	inst.proc = cmd
-	inst.kill = func() {
-		if cmd.Process != nil {
-			_ = cmd.Process.Kill()
-		}
-		if logFile != nil {
-			_ = logFile.Close()
-		}
-	}
+	inst.done = make(chan struct{})
 	if err := cmd.Start(); err != nil {
 		inst.LastError = "launch failed: " + err.Error()
-		if logFile != nil {
-			_ = logFile.Close()
-		}
+		if logFile != nil { _ = logFile.Close() }
+		close(inst.done)
 		return false
+	}
+	releaseJob, err := attachChildProcess(cmd)
+	if err != nil {
+		inst.LastError = "attach engine process to job object: " + err.Error()
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+		if logFile != nil { _ = logFile.Close() }
+		close(inst.done)
+		return false
+	}
+	inst.kill = func() {
+		if cmd.Process != nil { _ = cmd.Process.Kill() }
+		if releaseJob != nil { releaseJob() }
 	}
 	go func() {
 		waitErr := cmd.Wait()
-		if logFile != nil {
-			_ = logFile.Close()
-		}
+		if releaseJob != nil { releaseJob() }
+		if logFile != nil { _ = logFile.Close() }
+		close(inst.done)
 		m.mu.Lock()
 		if m.instances[inst.Name] == inst && inst.Status != "stopped" {
 			inst.Status = "dead"
@@ -400,6 +406,12 @@ func (m *Manager) stopInstance(name string) {
 	}
 	if inst.kill != nil {
 		inst.kill()
+	}
+	if inst.done != nil {
+		select {
+		case <-inst.done:
+		case <-time.After(3 * time.Second):
+		}
 	}
 	inst.Status = "stopped"
 	delete(m.instances, name)
