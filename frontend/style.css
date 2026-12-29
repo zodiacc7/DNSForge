@@ -75,3 +75,24 @@ html,body{height:100%;overflow:hidden}
   #tbl th:nth-child(7),#tbl td:nth-child(7){width:20%}
   #tbl th:nth-child(9),#tbl td:nth-child(9){width:12%}
 }
+
+body.light{--bg:#f2f5fa;--sidebar:#fff;--panel:#fff;--panel2:#f7f9fc;--line:#dce3ed;--tx:#1b2738;--mut:#627086;background:var(--bg);color:var(--tx)}
+body.light .sidebar,body.light .topbar{background:#fff;border-color:#dce3ed}
+body.light .brand,body.light .sidebar-bottom{border-color:#e2e7ef;color:#25344a}
+body.light .nav-link{color:#52627a}
+body.light .nav-link:hover{background:#edf2f8;color:#1b2738}
+body.light .nav-caption,body.light .sidebar-bottom small{color:#75839a}
+body.light .card,body.light .modal-card{background:#fff;border-color:#dce3ed;box-shadow:0 6px 24px #172b4d0d}
+body.light .section-head{border-color:#e4e9f1}
+body.light input,body.light select,body.light textarea,body.light pre{background:#fff;color:#1b2738;border-color:#cbd5e2}
+body.light th{background:#edf2f8;color:#52627a}
+body.light th,body.light td{border-color:#e2e7ef}
+body.light tbody tr:hover{background:#f4f7fb}
+body.light .badge.b-ok{background:#dcf6e9;color:#137849}
+body.light .badge.b-warn{background:#fff2cf;color:#835b05}
+body.light .badge.b-bad{background:#ffe5e8;color:#a52d3a}
+body.light .badge.b-mut{background:#e8edf4;color:#53637a}
+body.light .progress{background:#dce4ef}
+body.light #progress-wrap{background:#f2f6fc;border-color:#d5e0f0}
+body.light .modal-overlay{background:#18263c66}
+body.light .warn-note{background:#fff5df;color:#78540a}
