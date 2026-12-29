@@ -329,6 +329,13 @@ func (m *Manager) launchUnlocked(sv *Server, inst *Instance) (*launchedProcess, 
 	rotateLog(logPath, 5<<20, 3)
 	logFile, err := os.OpenFile(logPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
 	if err != nil { return nil, "open launcher log: " + err.Error() }
+	m.mu.Lock()
+	cancelled := m.stopping || m.closing || m.deleting || isClosed(m.cancel) || m.instances[inst.Name] != inst
+	m.mu.Unlock()
+	if cancelled {
+		_ = logFile.Close()
+		return nil, "launch cancelled"
+	}
 	cmd := exec.Command(bin, args...)
 	configureChildProcess(cmd)
 	cmd.Dir = runDir
