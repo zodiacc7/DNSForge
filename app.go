@@ -159,7 +159,6 @@ func (a *App) GetServerDetail(name string) map[string]any {
 	return map[string]any{
 		"name": name, "engine": sv.Engine,
 		"domains":        sv.Domains,
-		"key":            cfg["ENCRYPTION_KEY"],
 		"method":         cfg["DATA_ENCRYPTION_METHOD"],
 		"overrides":      extra,
 		"resolvers_text": resText,
@@ -168,6 +167,11 @@ func (a *App) GetServerDetail(name string) map[string]any {
 }
 
 func (a *App) SaveEngineBinary(engine, binary string) map[string]any {
+	if binary != "" {
+		st, err := os.Stat(binary)
+		if err != nil { return map[string]any{"ok": false, "error": err.Error()} }
+		if !st.Mode().IsRegular() { return map[string]any{"ok": false, "error": "engine path must be a regular file"} }
+	}
 	engines := core.SaveEngine(a.dataDir, engine, map[string]any{"binary": binary})
 	return map[string]any{"ok": true, "engines": engines}
 }
@@ -186,7 +190,9 @@ func (a *App) SaveTemplate(engine, template string) Result {
 }
 
 func (a *App) SaveSettings(updates map[string]any) map[string]any {
-	return map[string]any{"ok": true, "settings": core.SaveSettings(a.dataDir, updates)}
+	settings, err := core.SaveSettingsChecked(a.dataDir, updates)
+	if err != nil { return map[string]any{"ok": false, "error": err.Error(), "settings": settings} }
+	return map[string]any{"ok": true, "settings": settings}
 }
 
 // GetLog tails the launcher log of one server.
@@ -244,33 +250,46 @@ func (a *App) SaveResolvers(text string) Result {
 	return res(true, "resolvers saved")
 }
 
+func tailFile(path string, limit int64) string {
+	f, err := os.Open(path)
+	if err != nil { return "" }
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil { return "" }
+	start := st.Size() - limit
+	if start < 0 { start = 0 }
+	if _, err := f.Seek(start, 0); err != nil { return "" }
+	b, err := io.ReadAll(io.LimitReader(f, limit))
+	if err != nil { return "" }
+	return string(b)
+}
+
 func (a *App) GetLog(name string) string {
 	sv := core.GetServer(a.profilesDir, a.dataDir, name)
-	if sv == nil {
-		return ""
+	if sv == nil { return "" }
+	var out strings.Builder
+	for _, file := range []string{"launcher.log", "client.log"} {
+		content := tailFile(filepath.Join(sv.Dir, "run", file), 16000)
+		if content != "" {
+			out.WriteString("===== " + file + " =====\n")
+			out.WriteString(content)
+			out.WriteString("\n\n")
+		}
 	}
-	p := filepath.Join(sv.Dir, "run", "launcher.log")
-	b, err := os.ReadFile(p)
-	if err != nil {
-		return ""
-	}
-	s := string(b)
-	if len(s) > 8000 {
-		s = s[len(s)-8000:]
-	}
-	return s
+	return out.String()
 }
 
 func (a *App) GetAllLogs() string {
 	servers := core.ListServers(a.profilesDir, a.dataDir)
 	var out strings.Builder
 	for _, sv := range servers {
-		path := filepath.Join(sv.Dir, "run", "launcher.log")
-		b, err := os.ReadFile(path)
-		if err != nil || len(b) == 0 { continue }
-		out.WriteString("===== " + sv.Name + " =====\n")
-		out.Write(b)
-		out.WriteString("\n\n")
+		for _, file := range []string{"launcher.log", "client.log"} {
+			content := tailFile(filepath.Join(sv.Dir, "run", file), 12000)
+			if content == "" { continue }
+			out.WriteString("===== " + sv.Name + " / " + file + " =====\n")
+			out.WriteString(content)
+			out.WriteString("\n\n")
+		}
 	}
 	if out.Len() == 0 { return "" }
 	s := out.String()
