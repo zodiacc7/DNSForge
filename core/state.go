@@ -69,18 +69,29 @@ func WriteFileAtomic(path string, data []byte, mode os.FileMode) error {
 	return atomicWriteFile(path, data, mode)
 }
 
-func LoadSettings(dataDir string) map[string]any {
+func LoadSettingsChecked(dataDir string) (map[string]any, error) {
 	out := map[string]any{}
-	_ = json.Unmarshal([]byte(defaultSettingsJSON), &out)
-	if b, err := os.ReadFile(filepath.Join(dataDir, "settings.json")); err == nil {
-		user := map[string]any{}
-		if json.Unmarshal(b, &user) == nil {
-			for k, v := range user {
-				out[k] = v
-			}
-		}
+	if err := json.Unmarshal([]byte(defaultSettingsJSON), &out); err != nil { return nil, err }
+	path := filepath.Join(dataDir, "settings.json")
+	b, err := os.ReadFile(path)
+	if err != nil {
+		if os.IsNotExist(err) { return out, nil }
+		return out, err
 	}
-	return out
+	user := map[string]any{}
+	if err := json.Unmarshal(b, &user); err != nil { return out, fmt.Errorf("decode settings.json: %w", err) }
+	for k, v := range user { out[k] = v }
+	return out, nil
+}
+
+func LoadSettings(dataDir string) map[string]any {
+	settings, err := LoadSettingsChecked(dataDir)
+	if err != nil {
+		out := map[string]any{}
+		_ = json.Unmarshal([]byte(defaultSettingsJSON), &out)
+		return out
+	}
+	return settings
 }
 
 func settingInt(s map[string]any, key string) int {
@@ -150,7 +161,8 @@ func ValidateSettings(s map[string]any) error {
 func SaveSettingsChecked(dataDir string, updates map[string]any) (map[string]any, error) {
 	settingsMu.Lock()
 	defer settingsMu.Unlock()
-	s := LoadSettings(dataDir)
+	s, loadErr := LoadSettingsChecked(dataDir)
+	if loadErr != nil { return nil, loadErr }
 	storedPass, _ := s["socks_pass"].(string)
 	for k, v := range updates {
 		if k == "socks_pass" {
