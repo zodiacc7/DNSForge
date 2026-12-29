@@ -223,9 +223,14 @@ func CreateServer(profilesDir, dataDir string, p map[string]any) (bool, string) 
 	if fileExists(dir) {
 		return false, ErrExists.Error()
 	}
+	created := false
+	defer func() { if !created { _ = os.RemoveAll(dir) } }()
 	domains := splitDomains(toString2(p["domains"], ""))
 	if len(domains) == 0 {
 		return false, ErrNoDomains.Error()
+	}
+	for _, domain := range domains {
+		if !validDomainName(domain) { return false, fmt.Sprintf("invalid domain: %s", domain) }
 	}
 	if dup := duplicateDomains(profilesDir, dataDir, "", domains); dup != "" {
 		return false, fmt.Sprintf("domain already exists: %s", dup)
@@ -280,7 +285,7 @@ func CreateServer(profilesDir, dataDir string, p map[string]any) (bool, string) 
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return false, err.Error()
 	}
-	if err := os.WriteFile(filepath.Join(dir, "client_config.toml"), []byte(text), 0o600); err != nil {
+	if err := atomicWriteFile(filepath.Join(dir, "client_config.toml"), []byte(text), 0o600); err != nil {
 		return false, err.Error()
 	}
 	if res := resolverText; res != "" {
@@ -293,6 +298,7 @@ func CreateServer(profilesDir, dataDir string, p map[string]any) (bool, string) 
 	mb, err := json.MarshalIndent(meta, "", "  ")
 	if err != nil { return false, err.Error() }
 	if err := atomicWriteFile(filepath.Join(dir, "server.json"), mb, 0o600); err != nil { return false, err.Error() }
+	created = true
 	return true, fmt.Sprintf("server %s created", name)
 }
 
@@ -330,8 +336,12 @@ func UpdateServer(profilesDir, dataDir string, p map[string]any) (bool, string) 
 		}
 	}
 	patch := map[string]any{}
-	if d := toString2(p["domains"], ""); d != "" {
-		domains := splitDomains(d)
+	if rawDomains, ok := p["domains"]; ok {
+		domains := splitDomains(toString2(rawDomains, ""))
+		if len(domains) == 0 { return false, ErrNoDomains.Error() }
+		for _, domain := range domains {
+			if !validDomainName(domain) { return false, fmt.Sprintf("invalid domain: %s", domain) }
+		}
 		if dup := duplicateDomains(profilesDir, dataDir, name, domains); dup != "" {
 			return false, fmt.Sprintf("domain already exists: %s", dup)
 		}
