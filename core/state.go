@@ -182,13 +182,19 @@ func SaveSettingsChecked(dataDir string, updates map[string]any) (map[string]any
 	if err := ValidateSettings(s); err != nil {
 		return s, err
 	}
-	b, err := json.MarshalIndent(s, "", "  ")
-	if err != nil {
-		return s, err
+	persisted := make(map[string]any, len(s))
+	for k, v := range s { persisted[k] = v }
+	pass, _ := s["socks_pass"].(string)
+	delete(persisted, "socks_pass")
+	delete(persisted, "socks_pass_protected")
+	if pass != "" {
+		protected, err := protectSecret(pass)
+		if err != nil { return s, err }
+		persisted["socks_pass_protected"] = protected
 	}
-	if err := atomicWriteFile(filepath.Join(dataDir, "settings.json"), b, 0o600); err != nil {
-		return s, err
-	}
+	b, err := json.MarshalIndent(persisted, "", "  ")
+	if err != nil { return s, err }
+	if err := atomicWriteFile(filepath.Join(dataDir, "settings.json"), b, 0o600); err != nil { return s, err }
 	return s, nil
 }
 
