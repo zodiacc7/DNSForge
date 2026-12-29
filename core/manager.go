@@ -346,6 +346,14 @@ func (m *Manager) launch(sv *Server, inst *Instance) bool {
 	return true
 }
 
+func findFreeLocalPort(start, attempts int) (int, error) {
+	if attempts < 1 { attempts = 1 }
+	for port, checked := start, 0; port <= 65535 && checked < attempts; port, checked = port+1, checked+1 {
+		if err := ensureLocalPortAvailable(port); err == nil { return port, nil }
+	}
+	return 0, fmt.Errorf("no free local port found from %d after %d attempts", start, attempts)
+}
+
 func ensureLocalPortAvailable(port int) error {
 	ln, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
 	if err != nil { return err }
@@ -680,8 +688,16 @@ func (m *Manager) runFunnel(only []string, cancel chan struct{}) {
 				m.mu.Unlock()
 				return
 			}
-			inst.Port = nextPort
-			nextPort++
+			port, portErr := findFreeLocalPort(nextPort, 256)
+			if portErr != nil {
+				m.mu.Unlock()
+				resMu.Lock()
+				results[sv.Name] = map[string]any{"alive": false, "reason": portErr.Error(), "resolvers_alive": len(alive[sv.Name]), "resolvers_total": resolverTotals[sv.Name]}
+				resMu.Unlock()
+				return
+			}
+			inst.Port = port
+			nextPort = port + 1
 			m.instances[sv.Name] = inst
 			ok := m.launch(&sv, inst)
 			if !ok {
@@ -919,13 +935,21 @@ func (m *Manager) runConnect(mode string, count int, all []Server, cancel chan s
 	nextPort := int(toInt(s["port_base"], float64(18100)))
 	attempted := map[string]bool{}
 	startOne := func(sv Server) (*Instance, bool) {
-		inst := &Instance{Name: sv.Name, Port: nextPort, Mode: "run", Status: "starting", startedAt: time.Now()}
-		nextPort++
+		inst := &Instance{Name: sv.Name, Mode: "run", Status: "starting", startedAt: time.Now()}
 		m.mu.Lock()
 		if isClosed(cancel) {
 			m.mu.Unlock()
 			return nil, false
 		}
+		port, portErr := findFreeLocalPort(nextPort, 256)
+		if portErr != nil {
+			inst.LastError = portErr.Error()
+			inst.Status = "failed"
+			m.mu.Unlock()
+			return inst, false
+		}
+		inst.Port = port
+		nextPort = port + 1
 		attempted[sv.Name] = true
 		m.instances[sv.Name] = inst
 		ok := m.launch(&sv, inst)
