@@ -86,12 +86,9 @@ func ListServers(profilesDir, dataDir string) []Server {
 		}
 		if meta.ResolverSet != "" {
 			rp := filepath.Join(dataDir, "resolver-sets", SafeName(meta.ResolverSet)+".txt")
-			if fileExists(rp) {
-				sv.ResolversFile = rp
-				sv.ResolversCount = len(readNonEmptyLines(rp))
-			}
-		}
-		if sv.ResolversFile == "" {
+			sv.ResolversFile = rp
+			if fileExists(rp) { sv.ResolversCount = len(readNonEmptyLines(rp)) }
+		} else if sv.ResolversFile == "" {
 			if rp := filepath.Join(dir, "client_resolvers.txt"); fileExists(rp) {
 				sv.ResolversFile = rp
 				sv.ResolversCount = len(readNonEmptyLines(rp))
