@@ -156,6 +156,19 @@ function toast(m){ const el=document.getElementById("toast")||mkToast(); el.text
   clearTimeout(el._h); el._h=setTimeout(()=>el.classList.remove("show"),2600); }
 function mkToast(){ const el=document.createElement("div"); el.id="toast"; el.className="toast";
   document.body.appendChild(el); return el; }
+async function apiCall(method, ...args){
+  try { return await api[method](...args); }
+  catch(error){
+    const message=error?.message||String(error);
+    console.warn("DNSForge API:",method,message);
+    toast(message);
+    if(method==="getState")return null;
+    if(method==="getResolvers"||method==="getLog"||method==="getAllLogs")return "";
+    if(method==="getResolverSets")return [];
+    if(method==="serverDetail")return {error:message};
+    return {ok:false,msg:message,error:message};
+  }
+}
 
 function applyTheme(){
   document.body.classList.toggle("light", theme === "light");
@@ -199,12 +212,12 @@ async function refreshLogs(){
   if(logRefreshBusy)return;
   logRefreshBusy=true;
   try{
-    if(logViewAll)logRaw=await api.getAllLogs();
+    if(logViewAll)logRaw=await apiCall("getAllLogs",);
     else {
       const name=logViewName||$("log-server").value;
       if(!name)return;
       logViewName=name;
-      logRaw=await api.getLog(name);
+      logRaw=await apiCall("getLog",name);
     }
     applyLogFilter();
   }catch(e){toast(e?.message||String(e));}
@@ -374,11 +387,12 @@ async function refresh(){
   if (refreshBusy) return;
   refreshBusy = true;
   try {
-    S = await api.getState();
+    S = await apiCall("getState");
+    if (!S) return;
     render();
     if ($("log-auto-refresh")?.checked && $("logs-panel").style.display !== "none" && (logViewAll || logViewName || $("log-server").value)) refreshLogs();
     if (!$("global-resolvers").dataset.loaded) {
-      $("global-resolvers").value=await api.getResolvers();
+      $("global-resolvers").value=await apiCall("getResolvers",);
       $("global-resolvers").dataset.loaded="1";
     }
   } catch(e) {
@@ -399,13 +413,13 @@ window.addEventListener("keydown", async event => {
       $("delete-modal").style.display="none";
       return;
     }
-    if (S?.busy) { await api.stopAll(); refresh(); return; }
+    if (S?.busy) { await apiCall("stopAll",); refresh(); return; }
     if (editing) { resetForm(); return; }
   }
   if (event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === "t") {
     event.preventDefault();
     if (S?.busy) { toast(lang==="fa"?"یک عملیات در حال اجراست":"An operation is already running"); return; }
-    await api.startTest();
+    await apiCall("startTest",);
     refresh();
   }
   if (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === "l") {
@@ -415,13 +429,13 @@ window.addEventListener("keydown", async event => {
 });
 
 // ---------------- events ----------------
-$("btn-test").onclick = async ()=>{ const r = await api.startTest(); toast(r.msg||""); };
-$("btn-best").onclick = async ()=>{ const r = await api.connectBest(); toast(r.msg||""); };
+$("btn-test").onclick = async ()=>{ const r = await apiCall("startTest",); toast(r.msg||""); };
+$("btn-best").onclick = async ()=>{ const r = await apiCall("connectBest",); toast(r.msg||""); };
 // prompt()/confirm() are not available in the Wails WebView, so inputs are inline.
 $("btn-multi").onclick = async ()=>{
   const n = parseInt($("multi-count").value, 10) || 2;
-  const r = await api.connectMulti(n); toast(r.msg||""); };
-$("btn-stop").onclick = async ()=>{ const r = await api.stopAll(); toast(r.msg||""); };
+  const r = await apiCall("connectMulti",n); toast(r.msg||""); };
+$("btn-stop").onclick = async ()=>{ const r = await apiCall("stopAll",); toast(r.msg||""); };
 $("btn-lang").onclick = ()=>{ lang = lang==="fa" ? "en" : "fa"; applyLang(); render(); };
 $("btn-theme").onclick = ()=>{ theme = theme==="dark" ? "light" : "dark"; localStorage.setItem("dnsforge-theme",theme); applyTheme(); };
 $("sv-engine").addEventListener("change", syncEngineForm);
@@ -441,7 +455,7 @@ $("btn-sv-save").onclick = async ()=>{
   }catch(e){toast(e.message||"Invalid overrides JSON");$("sv-overrides").focus();return;}
   const body = { name, engine: $("sv-engine").value, method: parseInt($("sv-method").value),
     domains: domains.join(","), key, resolver_set: $("sv-resolver-set").value, overrides: JSON.stringify(overrides) };
-  const r = editing ? await api.updateServer(body) : await api.createServer(body);
+  const r = editing ? await apiCall("updateServer",body) : await apiCall("createServer",body);
   toast(r.msg || r.error || "");
   if (r.ok){ resetForm(); refresh(); }
 };
@@ -454,7 +468,7 @@ function resetForm(){
   $("btn-sv-cancel").style.display="none";
 }
 async function loadEdit(name){
-  const d = await api.serverDetail(name);
+  const d = await apiCall("serverDetail",name);
   if (d.error){ toast(d.error); return; }
   editing = name;
   $("sv-name").value=name; $("sv-name").disabled=true;
@@ -479,13 +493,13 @@ $("btn-delete-confirm").onclick=async()=>{
   const name=pendingDelete;
   pendingDelete=null;
   $("delete-modal").style.display="none";
-  const r=await api.deleteServer(name);
+  const r=await apiCall("deleteServer",name);
   toast(r.msg||"");
   serverTableSig="";
   refresh();
 };
-$("btn-resolvers-save").onclick = async ()=>{ const r=await api.saveResolvers($("global-resolvers").value); toast(r.msg||""); };
-$("btn-import").onclick = async ()=>{ const raw=$("import-links").value.trim(); if(!raw){toast(lang==="fa"?"لینک کانفیگ را وارد کن":"Paste config links first");return;} const r=await api.importProfiles(raw,$("import-engine").value); toast(r.msg||""); if(r.ok){$("import-links").value="";$("global-resolvers").dataset.loaded="";refresh();} };
+$("btn-resolvers-save").onclick = async ()=>{ const r=await apiCall("saveResolvers",$("global-resolvers").value); toast(r.msg||""); };
+$("btn-import").onclick = async ()=>{ const raw=$("import-links").value.trim(); if(!raw){toast(lang==="fa"?"لینک کانفیگ را وارد کن":"Paste config links first");return;} const r=await apiCall("importProfiles",raw,$("import-engine").value); toast(r.msg||""); if(r.ok){$("import-links").value="";$("global-resolvers").dataset.loaded="";refresh();} };
 $("btn-log").onclick = async ()=>{
   logViewAll=false; logViewName=$("log-server").value; await refreshLogs(); if(!logRaw)$("log-out").textContent=t("noLog");
 };
@@ -496,16 +510,16 @@ $("log-filter").addEventListener("input",applyLogFilter);
 $("log-auto-refresh").addEventListener("change",()=>{if($("log-auto-refresh").checked)refreshLogs();});
 $("btn-delete-all").onclick=async()=>{
  if(!deleteAllArmed){deleteAllArmed=true;$("btn-delete-all").textContent=lang==="fa"?"برای تأیید دوباره کلیک کن":"Click again to confirm";setTimeout(()=>{deleteAllArmed=false;$("btn-delete-all").textContent=t("deleteAll");},4000);return;}
- deleteAllArmed=false;const r=await api.deleteAllServers();$("btn-delete-all").textContent=t("deleteAll");toast(r.msg||"");refresh();
+ deleteAllArmed=false;const r=await apiCall("deleteAllServers",);$("btn-delete-all").textContent=t("deleteAll");toast(r.msg||"");refresh();
 };
 $("btn-resolver-set-save").onclick=async()=>{
- const r=await api.saveResolverSet($("resolver-set-name").value,$("resolver-set-text").value);toast(r.msg||"");
- if(r.ok){resolverSets=await api.getResolverSets();$("sv-resolver-set").dataset.loaded="";render();renderResolverSetOptions();}
+ const r=await apiCall("saveResolverSet",$("resolver-set-name").value,$("resolver-set-text").value);toast(r.msg||"");
+ if(r.ok){resolverSets=await apiCall("getResolverSets",);$("sv-resolver-set").dataset.loaded="";render();renderResolverSetOptions();}
 };
 $("btn-resolver-set-load").onclick=()=>{const x=resolverSets.find(x=>x.name===$("resolver-set-list").value);if(x){$("resolver-set-name").value=x.name;$("resolver-set-text").value=x.text||"";}};
 $("btn-resolver-set-delete").onclick=async()=>{
- const n=$("resolver-set-list").value;if(!n){toast("Select a resolver set");return;}const r=await api.deleteResolverSet(n);toast(r.msg||"");
- if(r.ok){resolverSets=await api.getResolverSets();$("sv-resolver-set").dataset.loaded="";render();renderResolverSetOptions();}
+ const n=$("resolver-set-list").value;if(!n){toast("Select a resolver set");return;}const r=await apiCall("deleteResolverSet",n);toast(r.msg||"");
+ if(r.ok){resolverSets=await apiCall("getResolverSets",);$("sv-resolver-set").dataset.loaded="";render();renderResolverSetOptions();}
 };
 $("btn-network-save").onclick=async()=>{
  const numeric=[
@@ -526,7 +540,7 @@ $("btn-network-save").onclick=async()=>{
   if(!Number.isInteger(n)||n<min||n>max){toast(key+" must be "+min+".."+max);$(id).focus();return;}
   settings[key]=n;
  }
- const r=await api.saveSettings(settings);
+ const r=await apiCall("saveSettings",settings);
  if(!r?.ok){toast(r?.error||"Could not save settings");return;}
  toast(lang==="fa"?"تنظیمات ذخیره شد":"Settings saved");
  $("network-panel").dataset.loaded="";
@@ -545,18 +559,18 @@ document.addEventListener("click", async e=>{
     return;
   }
   if (d.binbrowse){
-    const r = await api.selectEngineBinary(d.binbrowse);
+    const r = await apiCall("selectEngineBinary",d.binbrowse);
     if (!r?.ok) { if (!r?.cancelled) toast(r?.error || "Could not select executable"); return; }
     engSig = ""; toast(t("saved")); refresh(); return;
   }
   if (d.binsave){
     const inp = [...document.querySelectorAll("input[data-bin]")].find(i => i.dataset.bin === d.binsave);
-    const r = await api.saveEngine(d.binsave, inp ? inp.value.trim() : "");
+    const r = await apiCall("saveEngine",d.binsave, inp ? inp.value.trim() : "");
     if (!r?.ok) { toast(r?.error || "Could not save engine path"); return; }
     engSig = ""; toast(t("saved")); refresh(); return;
   }
   if (d.binreset){
-    const r = await api.saveEngine(d.binreset, "");
+    const r = await apiCall("saveEngine",d.binreset, "");
     if (!r?.ok) { toast(r?.error || "Could not reset engine path"); return; }
     engSig = ""; toast(t("saved")); refresh(); return;
   }
@@ -566,7 +580,7 @@ function renderResolverSetOptions(){
  $("resolver-set-list").innerHTML='<option value="">New resolver set</option>'+resolverSets.map(x=>'<option value="'+esc(x.name)+'">'+esc(x.name)+'</option>').join("");
  $("sv-resolver-set").innerHTML='<option value="">Default</option>'+resolverSets.map(x=>'<option value="'+esc(x.name)+'">'+esc(x.name)+'</option>').join("");
 }
-async function loadResolverSets(){try{resolverSets=await api.getResolverSets();renderResolverSetOptions();}catch(e){console.warn(e);}}
+async function loadResolverSets(){try{resolverSets=await apiCall("getResolverSets",);renderResolverSetOptions();}catch(e){console.warn(e);}}
 function setView(target){
  const content=document.querySelector(".content");[...content.children].forEach(el=>el.style.display="none");
  const show=id=>{const el=$(id);if(el)el.style.display="";};
