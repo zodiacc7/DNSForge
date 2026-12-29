@@ -116,12 +116,15 @@ func (a *App) DisconnectAll() Result {
 
 func (a *App) CreateServer(p map[string]any) Result {
 	if a.mgr == nil { return res(false, a.startupErr) }
+	if !a.mgr.CanCreateProfile() { return res(false, "stop Smart Test before creating a server") }
 	ok, msg := core.CreateServer(a.profilesDir, a.dataDir, p)
 	return res(ok, msg)
 }
 
 func (a *App) UpdateServer(p map[string]any) Result {
 	if a.mgr == nil { return res(false, a.startupErr) }
+	name := core.SafeName(toString2(p["name"], ""))
+	if !a.mgr.CanModifyServer(name) { return res(false, "stop the server before editing its profile") }
 	ok, msg := core.UpdateServer(a.profilesDir, a.dataDir, p)
 	return res(ok, msg)
 }
