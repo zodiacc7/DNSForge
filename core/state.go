@@ -3,6 +3,7 @@ package core
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 	"net"
 	"os"
 	"path/filepath"
@@ -80,6 +81,12 @@ func LoadSettingsChecked(dataDir string) (map[string]any, error) {
 	}
 	user := map[string]any{}
 	if err := json.Unmarshal(b, &user); err != nil { return out, fmt.Errorf("decode settings.json: %w", err) }
+	if protected, ok := user["socks_pass_protected"].(string); ok && protected != "" {
+		pass, err := unprotectSecret(protected)
+		if err != nil { return out, fmt.Errorf("decrypt SOCKS password: %w", err) }
+		user["socks_pass"] = pass
+	}
+	delete(user, "socks_pass_protected")
 	for k, v := range user { out[k] = v }
 	return out, nil
 }
