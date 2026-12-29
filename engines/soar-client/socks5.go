@@ -139,6 +139,16 @@ func handleSOCKS5(c net.Conn, dial dialFunc) error {
 }
 
 // reply sends a SOCKS5 reply with a zero bound address.
+func writeAll(c net.Conn, data []byte) error {
+	for len(data) > 0 {
+		n, err := c.Write(data)
+		if err != nil { return err }
+		if n == 0 { return io.ErrShortWrite }
+		data = data[n:]
+	}
+	return nil
+}
+
 func reply(c net.Conn, rep byte) error {
 	return writeAll(c, []byte{socksVersion, rep, 0x00, atypIPv4, 0, 0, 0, 0, 0, 0})
 }
