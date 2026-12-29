@@ -58,6 +58,8 @@ type Manager struct {
 	monStarted bool
 	monClosing bool
 	monWG      sync.WaitGroup
+	opWG       sync.WaitGroup
+	closing    bool
 }
 
 const (
@@ -454,6 +456,10 @@ func (m *Manager) finishOp(mode string) {
 // StartTest runs the smart test over all servers (or only the named ones).
 func (m *Manager) StartTest(only []string) (bool, string) {
 	m.mu.Lock()
+	if m.closing {
+		m.mu.Unlock()
+		return false, "manager is shutting down"
+	}
 	if m.busy {
 		m.mu.Unlock()
 		return false, ErrBusy.Error()
@@ -468,8 +474,12 @@ func (m *Manager) StartTest(only []string) (bool, string) {
 	m.mode, m.detail, m.progress = "testing", "smart test", ""
 	m.cancel = make(chan struct{})
 	cancel := m.cancel
+	m.opWG.Add(1)
 	m.mu.Unlock()
-	go m.runFunnel(only, cancel)
+	go func() {
+		defer m.opWG.Done()
+		m.runFunnel(only, cancel)
+	}()
 	return true, "started"
 }
 
@@ -736,6 +746,9 @@ func (m *Manager) sharedResolvers() string {
 func (m *Manager) Connect(mode string, count int) (bool, string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.closing {
+		return false, "manager is shutting down"
+	}
 	if m.busy {
 		return false, ErrBusy.Error()
 	}
@@ -748,7 +761,11 @@ func (m *Manager) Connect(mode string, count int) (bool, string) {
 	m.mode, m.detail = "connecting", ""
 	m.cancel = make(chan struct{})
 	cancel := m.cancel
-	go m.runConnect(mode, count, all, cancel)
+	m.opWG.Add(1)
+	go func() {
+		defer m.opWG.Done()
+		m.runConnect(mode, count, all, cancel)
+	}()
 	return true, "connecting"
 }
 
@@ -1049,6 +1066,9 @@ func (m *Manager) startMonitor() {
 
 // Shutdown stops everything (called on app exit).
 func (m *Manager) Shutdown() {
+	m.mu.Lock()
+	m.closing = true
+	m.mu.Unlock()
 	m.monMu.Lock()
 	if !m.monClosing {
 		m.monClosing = true
@@ -1056,6 +1076,7 @@ func (m *Manager) Shutdown() {
 	}
 	m.monMu.Unlock()
 	m.StopAll()
+	m.opWG.Wait()
 	m.monWG.Wait()
 }
 
