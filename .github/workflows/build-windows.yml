@@ -1,9 +1,5 @@
 name: Build Windows
 
-# Builds the engines from the vendored sources (engines/src) and embeds them into
-# DNSForge.exe on a Windows runner, then packages a ZIP (exe + licenses). Runs on version tags (files are
-# attached to the GitHub release), on manual dispatch (artifacts only), or on
-# manual dispatch with release_tag set (files attached to that existing release).
 on:
   pull_request:
     branches:
@@ -15,15 +11,15 @@ on:
     inputs:
       version:
         description: "Version to stamp into the binary (e.g. 0.4.0)"
-        required: true
+        required: false
         default: "0.4.0"
       release_tag:
-        description: "Existing release tag to attach the files to (optional, e.g. v0.2.0)"
+        description: "Build the exact existing tag and attach artifacts to its release"
         required: false
         default: ""
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   WAILS_VERSION: v2.17.5
@@ -32,15 +28,17 @@ jobs:
   test:
     name: Tests (linux)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
         with:
           go-version-file: go.mod
-      - name: "core: vet + test"
+      - name: "core: vet + tests + race"
         run: |
-          go vet ./core/ ./engines/bundle/
-          go test -count=1 ./core/
+          go vet ./core/ ./engines/bundle/ ./engines/soar-client/
+          go test -count=1 ./core/ ./engines/bundle/
+          go test -race -count=1 ./core/
       - name: "engines: build vendored sources (linux)"
         shell: bash
         run: scripts/build-engines.sh linux amd64
@@ -51,35 +49,66 @@ jobs:
           go test -count=1 ./...
 
   build:
-    name: Build DNSForge with embedded engines (windows/amd64)
+    name: Build DNSForge (windows/amd64)
     needs: test
     runs-on: windows-latest
+    timeout-minutes: 35
+    permissions:
+      contents: read
+    outputs:
+      version: \${{ steps.ver.outputs.version }}
+      release_tag: \${{ steps.ver.outputs.release_tag }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: \${{ github.event_name == 'workflow_dispatch' && inputs.release_tag != '' && format('refs/tags/{0}', inputs.release_tag) || github.ref }}
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
         with:
           go-version-file: go.mod
 
-      - name: Resolve version
+      - name: Resolve and validate version
         id: ver
         shell: bash
+        env:
+          VERSION_INPUT: \${{ inputs.version }}
+          RELEASE_TAG_INPUT: \${{ inputs.release_tag }}
         run: |
-          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
-            V="${GITHUB_REF_NAME#v}"
+          TAG=""
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            TAG="$GITHUB_REF_NAME"
+            V="\${TAG#v}"
+          elif [ -n "$RELEASE_TAG_INPUT" ]; then
+            TAG="$RELEASE_TAG_INPUT"
+            V="\${TAG#v}"
           else
-            V="${{ github.event.inputs.version }}"
-            if [ -z "$V" ]; then V="0.4.0"; fi
+            V="$VERSION_INPUT"
+          fi
+          if [ -z "$V" ]; then V="0.4.0"; fi
+          if [[ ! "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9.-]+)?$ ]]; then
+            echo "Invalid version: $V" >&2
+            exit 1
+          fi
+          if [ -n "$TAG" ] && [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9.-]+)?$ ]]; then
+            echo "Invalid release tag: $TAG" >&2
+            exit 1
           fi
           echo "version=$V" >> "$GITHUB_OUTPUT"
+          echo "release_tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "Building version $V"
 
-      - name: Build engines from the vendored sources (pins in engines/lock.json)
+      - name: "Windows: vet and tests"
+        shell: bash
+        run: |
+          go vet ./core/ ./engines/bundle/
+          go test -count=1 ./core/ ./engines/bundle/
+
+      - name: Build engines from vendored sources (pins in engines/lock.json)
         shell: bash
         run: scripts/build-engines.sh windows amd64
 
       - name: Install Wails CLI
-        run: go install github.com/wailsapp/wails/v2/cmd/wails@${{ env.WAILS_VERSION }}
+        run: go install github.com/wailsapp/wails/v2/cmd/wails@\${{ env.WAILS_VERSION }}
 
       - name: Check Wails environment
         run: wails doctor
@@ -88,7 +117,7 @@ jobs:
         shell: bash
         run: |
           wails build -platform windows/amd64 -tags desktop,production -trimpath -clean \
-            -ldflags "-w -s -X dnsforge/core.Version=${{ steps.ver.outputs.version }}"
+            -ldflags "-w -s -X dnsforge/core.Version=\${{ steps.ver.outputs.version }}"
           test -f build/bin/DNSForge.exe
 
       - name: Check the engines are embedded in the exe
@@ -98,12 +127,11 @@ jobs:
             grep -aq "$f-client-windows-amd64.exe" build/bin/DNSForge.exe \
               || { echo "missing embedded engine: $f"; exit 1; }
           done
-          ls -l build/bin/DNSForge.exe
 
       - name: Package ZIP (exe + licenses)
         shell: pwsh
         run: |
-          $v = "${{ steps.ver.outputs.version }}"
+          $v = "\${{ steps.ver.outputs.version }}"
           $name = "DNSForge-$v-windows-amd64"
           $stage = Join-Path "stage" $name
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
@@ -111,9 +139,8 @@ jobs:
           Copy-Item -Recurse engines/bundle/bin/licenses $stage/licenses
           Copy-Item LICENSE, THIRD_PARTY_NOTICES.md, README.md $stage
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          Compress-Archive -Path $stage -DestinationPath "dist/$name.zip" -Force
+          Compress-Archive -Path "$stage/*" -DestinationPath "dist/$name.zip" -Force
           Copy-Item build/bin/DNSForge.exe "dist/DNSForge-$v-windows-amd64.exe"
-          Get-ChildItem -Recurse $stage | Select-Object FullName, Length | Format-Table -AutoSize | Out-String | Write-Host
 
       - name: Checksums
         shell: bash
@@ -123,19 +150,38 @@ jobs:
           cat SHA256SUMS-windows-amd64.txt
 
       - name: Upload artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: DNSForge-${{ steps.ver.outputs.version }}-windows-amd64
+          name: DNSForge-\${{ steps.ver.outputs.version }}-windows-amd64
           path: dist/*
           if-no-files-found: error
+          retention-days: 14
 
-      - name: Attach to GitHub release (tag builds or release_tag input)
-        if: github.ref_type == 'tag' || github.event.inputs.release_tag != ''
+  release:
+    name: Publish artifacts to the existing or newly created release
+    if: github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && inputs.release_tag != '')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: DNSForge-\${{ needs.build.outputs.version }}-windows-amd64
+          path: dist
+
+      - name: Create release if missing and upload artifacts
         shell: bash
         env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || github.event.inputs.release_tag }}
+          GH_TOKEN: \${{ github.token }}
+          RELEASE_TAG: \${{ needs.build.outputs.release_tag }}
+          VERSION: \${{ needs.build.outputs.version }}
         run: |
-          echo "Attaching to release $RELEASE_TAG"
-          # explicit files only: a directory in dist/ makes gh fail the whole upload
+          if [ -z "$RELEASE_TAG" ]; then
+            echo "No release tag was resolved" >&2
+            exit 1
+          fi
+          if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release create "$RELEASE_TAG" --title "DNSForge $VERSION" --notes "DNSForge $VERSION"
+          fi
           gh release upload "$RELEASE_TAG" dist/*.zip dist/*.exe dist/SHA256SUMS-windows-amd64.txt --clobber
