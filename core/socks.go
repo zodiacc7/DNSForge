@@ -32,6 +32,12 @@ func writeFull(conn net.Conn, data []byte) error {
 // DialSOCKS5 opens a CONNECT tunnel through a local engine instance.
 func DialSOCKS5(proxyHost string, proxyPort int, targetHost string, targetPort int,
 	timeout time.Duration, user, password string) (net.Conn, error) {
+	if targetHost == "" || len(targetHost) > 255 || targetPort < 1 || targetPort > 65535 {
+		return nil, fmt.Errorf("invalid SOCKS5 destination")
+	}
+	if len(user) > 255 || len(password) > 255 {
+		return nil, fmt.Errorf("SOCKS5 credentials exceed 255 bytes")
+	}
 	d := net.Dialer{Timeout: timeout}
 	conn, err := d.Dial("tcp", net.JoinHostPort(proxyHost, strconv.Itoa(proxyPort)))
 	if err != nil {
@@ -161,7 +167,7 @@ func DownloadViaSocks(port int, host, path string, maxBytes int, timeout time.Du
 	start := time.Now()
 	if err := conn.SetDeadline(time.Now().Add(timeout)); err != nil { return false, 0, 0 }
 	req := fmt.Sprintf("GET %s HTTP/1.1\r\nHost: %s\r\nUser-Agent: dnsforge-probe/1\r\nConnection: close\r\n\r\n", path, host)
-	if _, err = conn.Write([]byte(req)); err != nil {
+	if err = writeFull(conn, []byte(req)); err != nil {
 		return false, 0, 0
 	}
 	head := make([]byte, 0, 8192)
