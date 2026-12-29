@@ -66,10 +66,10 @@ func handleSOCKS5(c net.Conn, dial dialFunc) error {
 		return err
 	}
 	if !contains(methods, methodNoAuth) {
-		_, _ = c.Write([]byte{socksVersion, methodNoAcc})
+		_ = writeAll(c, []byte{socksVersion, methodNoAcc})
 		return errors.New("client offered no auth method we support")
 	}
-	if _, err := c.Write([]byte{socksVersion, methodNoAuth}); err != nil {
+	if err := writeAll(c, []byte{socksVersion, methodNoAuth}); err != nil {
 		return err
 	}
 
@@ -140,8 +140,7 @@ func handleSOCKS5(c net.Conn, dial dialFunc) error {
 
 // reply sends a SOCKS5 reply with a zero bound address.
 func reply(c net.Conn, rep byte) error {
-	_, err := c.Write([]byte{socksVersion, rep, 0x00, atypIPv4, 0, 0, 0, 0, 0, 0})
-	return err
+	return writeAll(c, []byte{socksVersion, rep, 0x00, atypIPv4, 0, 0, 0, 0, 0, 0})
 }
 
 func relay(a, b net.Conn) {
