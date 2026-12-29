@@ -66,6 +66,12 @@ func (a *App) GetState() core.State {
 		return core.State{Mode: "idle", Detail: a.startupErr, Version: core.Version}
 	}
 	state := a.mgr.State()
+	settings, settingsErr := core.LoadSettingsChecked(a.dataDir)
+	if settingsErr != nil {
+		state.Detail = "settings error: " + settingsErr.Error()
+	} else {
+		state.Settings = settings
+	}
 	if state.Settings != nil {
 		user, _ := state.Settings["socks_user"].(string)
 		pass, _ := state.Settings["socks_pass"].(string)
