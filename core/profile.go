@@ -67,8 +67,8 @@ func ListServers(profilesDir, dataDir string) []Server {
 		if parseErr != nil { continue }
 		meta := serverMeta{Engine: "masterdns"}
 		if mb, err := os.ReadFile(filepath.Join(dir, "server.json")); err == nil {
-			_ = json.Unmarshal(mb, &meta)
-		}
+			if json.Unmarshal(mb, &meta) != nil { continue }
+		} else if !os.IsNotExist(err) { continue }
 		sv := Server{
 			Name: name, Dir: dir, ConfigPath: cfgPath,
 			Domains:          toStrSlice(cfg["DOMAINS"]),
