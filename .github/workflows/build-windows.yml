@@ -39,6 +39,9 @@ jobs:
           go vet . ./core/ ./engines/bundle/
           go test -count=1 . ./core/ ./engines/bundle/
           go test -race -count=1 ./core/
+      - name: Refresh engine sources at pinned upstream commits
+        shell: bash
+        run: scripts/vendor-engines.sh
       - name: "engines: build vendored sources (linux)"
         shell: bash
         run: scripts/build-engines.sh linux amd64
@@ -103,6 +106,9 @@ jobs:
           go vet ./core/ ./engines/bundle/
           go test -count=1 ./core/ ./engines/bundle/
 
+      - name: Refresh engine sources at pinned upstream commits
+        shell: bash
+        run: scripts/vendor-engines.sh
       - name: Build engines from vendored sources (pins in engines/lock.json)
         shell: bash
         run: scripts/build-engines.sh windows amd64
