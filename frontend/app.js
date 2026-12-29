@@ -471,6 +471,7 @@ async function loadEdit(name){
   const d = await apiCall("serverDetail",name);
   if (d.error){ toast(d.error); return; }
   editing = name;
+  setView("servers-panel");
   $("sv-name").value=name; $("sv-name").disabled=true;
   $("sv-engine").value=d.engine; $("sv-engine").disabled=true;
   syncEngineForm();
