@@ -147,7 +147,11 @@ func SaveSettingsChecked(dataDir string, updates map[string]any) (map[string]any
 	settingsMu.Lock()
 	defer settingsMu.Unlock()
 	s := LoadSettings(dataDir)
+	storedPass, _ := s["socks_pass"].(string)
 	for k, v := range updates {
+		if k == "socks_pass" {
+			if value, ok := v.(string); ok && value == "" && storedPass != "" { continue }
+		}
 		s[k] = v
 	}
 	normalized, err := json.Marshal(s)
