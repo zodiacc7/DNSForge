@@ -231,6 +231,7 @@ type launchedProcess struct {
 	releaseJob func()
 }
 
+// launch is called with m.mu held; it releases the lock for disk and process I/O.
 func (m *Manager) launch(sv *Server, inst *Instance) bool {
 	m.mu.Unlock()
 	process, launchErr := m.launchUnlocked(sv, inst)
