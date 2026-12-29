@@ -284,7 +284,7 @@ func CreateServer(profilesDir, dataDir string, p map[string]any) (bool, string) 
 		return false, err.Error()
 	}
 	if res := resolverText; res != "" {
-		if err := os.WriteFile(filepath.Join(dir, "client_resolvers.txt"), []byte(res+"\n"), 0o600); err != nil { return false, err.Error() }
+		if err := atomicWriteFile(filepath.Join(dir, "client_resolvers.txt"), []byte(res+"\n"), 0o600); err != nil { return false, err.Error() }
 	}
 	// The engine binary is deliberately NOT stored per profile: it is resolved
 	// at launch time (see Manager.engineBinary), so profiles never pin a stale path.
@@ -292,7 +292,7 @@ func CreateServer(profilesDir, dataDir string, p map[string]any) (bool, string) 
 	meta := serverMeta{Engine: engine, Method: method, ResolverSet: resolverSet, ExtraOverride: extraRaw}
 	mb, err := json.MarshalIndent(meta, "", "  ")
 	if err != nil { return false, err.Error() }
-	if err := os.WriteFile(filepath.Join(dir, "server.json"), mb, 0o600); err != nil { return false, err.Error() }
+	if err := atomicWriteFile(filepath.Join(dir, "server.json"), mb, 0o600); err != nil { return false, err.Error() }
 	return true, fmt.Sprintf("server %s created", name)
 }
 
@@ -358,7 +358,7 @@ func UpdateServer(profilesDir, dataDir string, p map[string]any) (bool, string) 
 		}
 	}
 	if len(patch) > 0 {
-		if err := os.WriteFile(cfgPath, []byte(TOMLPatch(string(b), patch)), 0o600); err != nil { return false, err.Error() }
+		if err := atomicWriteFile(cfgPath, []byte(TOMLPatch(string(b), patch)), 0o600); err != nil { return false, err.Error() }
 	}
 	if raw, ok := p["overrides"]; ok {
 		meta := serverMeta{Engine: sv.Engine}
@@ -383,7 +383,7 @@ func UpdateServer(profilesDir, dataDir string, p map[string]any) (bool, string) 
 	if res, ok := p["resolvers_text"]; ok {
 		rp := filepath.Join(dir, "client_resolvers.txt")
 		if s := strings.TrimSpace(fmt.Sprintf("%v", res)); s != "" {
-			if err := os.WriteFile(rp, []byte(s+"\n"), 0o600); err != nil { return false, err.Error() }
+			if err := atomicWriteFile(rp, []byte(s+"\n"), 0o600); err != nil { return false, err.Error() }
 		} else if fileExists(rp) {
 			if err := os.Remove(rp); err != nil && !os.IsNotExist(err) { return false, err.Error() } // fall back to the shared resolvers file
 		}
