@@ -63,6 +63,7 @@ type Manager struct {
 	opWG       sync.WaitGroup
 	closing    bool
 	deleting   bool
+	stopping   bool
 }
 
 const (
@@ -510,27 +511,26 @@ func (m *Manager) stopRunLocked() {
 // operation ends on its own shortly after; the UI sees it as idle then.
 func (m *Manager) StopAll() bool {
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	running := m.busy
-	if running {
+	m.stopping = true
+	if m.cancel != nil {
 		select {
 		case <-m.cancel:
 		default:
 			close(m.cancel)
 		}
 	}
-	for n := range m.instances {
-		m.stopInstance(n)
-	}
+	for n := range m.instances { m.stopInstance(n) }
 	if m.balancer != nil {
 		m.balancer.Stop()
 		m.balancer = nil
 	}
-	if running {
-		m.detail = msgStopping
-	} else {
-		m.mode, m.detail = "idle", ""
-	}
+	if running { m.detail = msgStopping } else { m.mode, m.detail = "idle", "stopped" }
+	m.mu.Unlock()
+	m.opWG.Wait()
+	m.mu.Lock()
+	m.stopping = false
+	m.mu.Unlock()
 	return running
 }
 
@@ -553,7 +553,7 @@ func (m *Manager) finishOp(mode string) {
 // StartTest runs the smart test over all servers (or only the named ones).
 func (m *Manager) StartTest(only []string) (bool, string) {
 	m.mu.Lock()
-	if m.closing || m.deleting {
+	if m.closing || m.deleting || m.stopping {
 		m.mu.Unlock()
 		return false, "manager is shutting down or deleting profiles"
 	}
@@ -1128,7 +1128,7 @@ func (m *Manager) monitor() {
 		case <-time.After(wait):
 		}
 		m.mu.Lock()
-		if m.deleting || m.closing {
+		if m.deleting || m.closing || m.stopping {
 			m.mu.Unlock()
 			continue
 		}
