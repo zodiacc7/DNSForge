@@ -244,8 +244,12 @@ func CreateServer(profilesDir, dataDir string, p map[string]any) (bool, string) 
 		return false, err.Error()
 	}
 	resolverText := strings.TrimSpace(toString2(p["resolvers_text"], ""))
+	resolverSet := SafeName(toString2(p["resolver_set"], ""))
 	resolverPath := ""
-	if set := SafeName(toString2(p["resolver_set"], "")); set != "" { resolverPath = filepath.Join(dataDir, "resolver-sets", set+".txt") }
+	if resolverSet != "" {
+		resolverPath = filepath.Join(dataDir, "resolver-sets", resolverSet+".txt")
+		if !fileExists(resolverPath) { return false, "selected resolver set does not exist" }
+	}
 	if engine == "soar" && !hasSoarResolverSource(profilesDir, dataDir, resolverText, resolverPath) {
 		return false, "Soar requires at least one concrete resolver address; CIDR-only lists are not supported"
 	}
@@ -255,6 +259,7 @@ func CreateServer(profilesDir, dataDir string, p map[string]any) (bool, string) 
 			return false, ErrBadOverrides.Error()
 		}
 	}
+	if err := validateTOMLOverrides(overrides); err != nil { return false, err.Error() }
 	tpl, err := GetTemplate(dataDir, engine)
 	if err != nil {
 		return false, err.Error()
@@ -268,6 +273,7 @@ func CreateServer(profilesDir, dataDir string, p map[string]any) (bool, string) 
 		"LISTEN_IP":              "127.0.0.1",
 	}
 	for k, v := range overrides {
+		if k == "LISTEN_IP" || k == "LISTEN_PORT" || k == "SOCKS5_AUTH" { continue }
 		patch[k] = v
 	}
 	var text string
@@ -283,13 +289,14 @@ func CreateServer(profilesDir, dataDir string, p map[string]any) (bool, string) 
 		return false, err.Error()
 	}
 	if res := resolverText; res != "" {
-		_ = os.WriteFile(filepath.Join(dir, "client_resolvers.txt"), []byte(res+"\n"), 0o644)
+		if err := os.WriteFile(filepath.Join(dir, "client_resolvers.txt"), []byte(res+"\n"), 0o600); err != nil { return false, err.Error() }
 	}
 	// The engine binary is deliberately NOT stored per profile: it is resolved
 	// at launch time (see Manager.engineBinary), so profiles never pin a stale path.
-	meta := serverMeta{Engine: engine, Method: method, ResolverSet: SafeName(toString2(p["resolver_set"], ""))}
+	extraRaw, _ := json.Marshal(overrides)
+	meta := serverMeta{Engine: engine, Method: method, ResolverSet: resolverSet, ExtraOverride: extraRaw}
 	if mb, err := json.MarshalIndent(meta, "", "  "); err == nil {
-		_ = os.WriteFile(filepath.Join(dir, "server.json"), mb, 0o644)
+		if err := os.WriteFile(filepath.Join(dir, "server.json"), mb, 0o600); err != nil { return false, err.Error() }
 	}
 	return true, fmt.Sprintf("server %s created", name)
 }
@@ -302,7 +309,8 @@ func UpdateServer(profilesDir, dataDir string, p map[string]any) (bool, string) 
 	if !fileExists(cfgPath) {
 		return false, ErrNotFound.Error()
 	}
-	b, _ := os.ReadFile(cfgPath)
+	b, err := os.ReadFile(cfgPath)
+	if err != nil { return false, err.Error() }
 	sv := GetServer(profilesDir, dataDir, name)
 	if sv == nil {
 		return false, ErrNotFound.Error()
@@ -348,19 +356,22 @@ func UpdateServer(profilesDir, dataDir string, p map[string]any) (bool, string) 
 		if err := json.Unmarshal([]byte(raw), &ov); err != nil {
 			return false, ErrBadOverrides.Error()
 		}
+		if err := validateTOMLOverrides(ov); err != nil { return false, err.Error() }
 		for k, v := range ov {
+			if k == "LISTEN_IP" || k == "LISTEN_PORT" || k == "SOCKS5_AUTH" { continue }
 			patch[k] = v
 		}
 	}
 	if len(patch) > 0 {
-		_ = os.WriteFile(cfgPath, []byte(TOMLPatch(string(b), patch)), 0o644)
+		if err := os.WriteFile(cfgPath, []byte(TOMLPatch(string(b), patch)), 0o600); err != nil { return false, err.Error() }
 	}
 	if raw, ok := p["resolver_set"]; ok {
 		meta := serverMeta{Engine: sv.Engine}
 		if mb, err := os.ReadFile(filepath.Join(dir, "server.json")); err == nil { _ = json.Unmarshal(mb, &meta) }
 		meta.ResolverSet = SafeName(toString2(raw, ""))
+		if meta.ResolverSet != "" && !fileExists(filepath.Join(dataDir, "resolver-sets", meta.ResolverSet+".txt")) { return false, "selected resolver set does not exist" }
 		if mb, err := json.MarshalIndent(meta, "", "  "); err == nil {
-			_ = os.WriteFile(filepath.Join(dir, "server.json"), mb, 0o644)
+			if err := os.WriteFile(filepath.Join(dir, "server.json"), mb, 0o600); err != nil { return false, err.Error() }
 		}
 	}
 	if res, ok := p["resolvers_text"]; ok {
@@ -368,7 +379,7 @@ func UpdateServer(profilesDir, dataDir string, p map[string]any) (bool, string) 
 		if s := strings.TrimSpace(fmt.Sprintf("%v", res)); s != "" {
 			_ = os.WriteFile(rp, []byte(s+"\n"), 0o644)
 		} else if fileExists(rp) {
-			_ = os.Remove(rp) // fall back to the shared resolvers file
+			if err := os.Remove(rp); err != nil && !os.IsNotExist(err) { return false, err.Error() } // fall back to the shared resolvers file
 		}
 	}
 	return true, "server updated"
