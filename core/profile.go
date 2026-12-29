@@ -63,7 +63,8 @@ func ListServers(profilesDir, dataDir string) []Server {
 		if err != nil {
 			continue
 		}
-		cfg := TOMLParse(string(b))
+		cfg, parseErr := TOMLParseChecked(string(b))
+		if parseErr != nil { continue }
 		meta := serverMeta{Engine: "masterdns"}
 		if mb, err := os.ReadFile(filepath.Join(dir, "server.json")); err == nil {
 			_ = json.Unmarshal(mb, &meta)
