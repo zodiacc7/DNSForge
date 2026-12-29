@@ -288,7 +288,9 @@ func (m *Manager) launchUnlocked(sv *Server, inst *Instance) (*launchedProcess, 
 		} { overrides[k] = v }
 	}
 	runCfg := filepath.Join(runDir, "client_config.toml")
-	if err := atomicWriteFile(runCfg, []byte(TOMLPatch(string(cfgRaw), overrides)), 0o600); err != nil {
+	patchedConfig, patchErr := TOMLPatchChecked(string(cfgRaw), overrides)
+	if patchErr != nil { return nil, "patch runtime config: " + patchErr.Error() }
+	if err := atomicWriteFile(runCfg, []byte(patchedConfig), 0o600); err != nil {
 		return nil, "write runtime config: " + err.Error()
 	}
 	res := sv.ResolversFile
