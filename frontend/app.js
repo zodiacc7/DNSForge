@@ -9,7 +9,7 @@ let logRaw = "", logViewName = "", logViewAll = false, logRefreshBusy = false;
 
 const I18N = {
   fa: {
-    network:"اشتراک شبکه", networkHint:"تنظیم SOCKS5 برای دسترسی دستگاه‌های شبکه محلی.", bindAddress:"آدرس اتصال", proxyPort:"پورت", socksUser:"نام کاربری SOCKS5", socksPass:"رمز عبور SOCKS5", saveNetwork:"ذخیره تنظیمات شبکه", networkSecurity:"برای اشتراک LAN هر دو مشخصه احراز هویت اجباری است.", probeCount:"تعداد Probe", probeTimeout:"مهلت هر Probe (ثانیه)", downloadSize:"حجم تست سرعت (KB)", testConcurrency:"تعداد تست هم‌زمان", instanceWait:"مهلت راه‌اندازی موتور (ثانیه)", portBase:"پورت پایه موتور", monitorInterval:"فاصله بررسی سلامت (ثانیه)", restartLimit:"حداکثر ریستارت در هر بازه پایداری", autoRestart:"راه‌اندازی مجدد خودکار موتور", deleteAll:"حذف همه سرورها", showAll:"نمایش همه", resolverSet:"مجموعه Resolver", loadSet:"بارگذاری", saveSet:"ذخیره مجموعه", deleteSet:"حذف مجموعه", legacyResolvers:"Resolverهای قدیمی",
+    network:"اشتراک شبکه", networkHint:"تنظیم SOCKS5 برای دسترسی دستگاه‌های شبکه محلی.", bindAddress:"آدرس اتصال", proxyPort:"پورت", socksUser:"نام کاربری SOCKS5", socksPass:"رمز عبور SOCKS5", saveNetwork:"ذخیره تنظیمات شبکه", networkSecurity:"برای اشتراک LAN هر دو مشخصه احراز هویت اجباری است.", clearSocksAuth:"حذف مشخصات ذخیره‌شده SOCKS5", probeCount:"تعداد Probe", probeTimeout:"مهلت هر Probe (ثانیه)", downloadSize:"حجم تست سرعت (KB)", testConcurrency:"تعداد تست هم‌زمان", instanceWait:"مهلت راه‌اندازی موتور (ثانیه)", portBase:"پورت پایه موتور", monitorInterval:"فاصله بررسی سلامت (ثانیه)", restartLimit:"حداکثر ریستارت در هر بازه پایداری", autoRestart:"راه‌اندازی مجدد خودکار موتور", deleteAll:"حذف همه سرورها", showAll:"نمایش همه", resolverSet:"مجموعه Resolver", loadSet:"بارگذاری", saveSet:"ذخیره مجموعه", deleteSet:"حذف مجموعه", legacyResolvers:"Resolverهای قدیمی",
     test:"تست هوشمند", best:"اتصال بهترین سرور", multi:"اتصال چندسروره", stop:"قطع همه",
     multiNote:"اتصال‌های جدید بین تونل‌ها توزیع می‌شوند؛ پهنای‌باند یک اتصال واحد با هم جمع نمی‌شود.",
     soarKeyHint:"Base64 Ed25519 public key (32 bytes)",
@@ -34,7 +34,7 @@ const I18N = {
     preview:"(حالت پیش‌نمایش مرورگر — داده قلابی)", noLog:"(لاگی موجود نیست)",
   },
   en: {
-    network:"LAN sharing", networkHint:"Configure the local SOCKS5 endpoint for LAN devices.", bindAddress:"Bind address", proxyPort:"Port", socksUser:"SOCKS5 username", socksPass:"SOCKS5 password", saveNetwork:"Save network settings", networkSecurity:"Both credentials are required for LAN sharing.", probeCount:"Probe count", probeTimeout:"Probe timeout (seconds)", downloadSize:"Speed test size (KB)", testConcurrency:"Test concurrency", instanceWait:"Engine startup timeout (seconds)", portBase:"Engine port base", monitorInterval:"Monitor interval (seconds)", restartLimit:"Max restarts per stability window", autoRestart:"Automatic engine restart", deleteAll:"Delete all servers", showAll:"Show all", resolverSet:"Resolver set", loadSet:"Load", saveSet:"Save set", deleteSet:"Delete set", legacyResolvers:"Legacy resolvers",
+    network:"LAN sharing", networkHint:"Configure the local SOCKS5 endpoint for LAN devices.", bindAddress:"Bind address", proxyPort:"Port", socksUser:"SOCKS5 username", socksPass:"SOCKS5 password", saveNetwork:"Save network settings", networkSecurity:"Both credentials are required for LAN sharing.", clearSocksAuth:"Clear saved SOCKS5 credentials", probeCount:"Probe count", probeTimeout:"Probe timeout (seconds)", downloadSize:"Speed test size (KB)", testConcurrency:"Test concurrency", instanceWait:"Engine startup timeout (seconds)", portBase:"Engine port base", monitorInterval:"Monitor interval (seconds)", restartLimit:"Max restarts per stability window", autoRestart:"Automatic engine restart", deleteAll:"Delete all servers", showAll:"Show all", resolverSet:"Resolver set", loadSet:"Load", saveSet:"Save set", deleteSet:"Delete set", legacyResolvers:"Legacy resolvers",
     test:"Smart test", best:"Connect best", multi:"Multi-server", stop:"Stop all",
     multiNote:"New TCP connections are distributed across tunnels; one transfer is not bandwidth-aggregated.",
     soarKeyHint:"Base64 Ed25519 public key (32 bytes)",
@@ -288,7 +288,7 @@ function render(){
   const st = S.settings || {};
   if (!$("network-panel").dataset.loaded) {
     $("set-bind").value=st.balancer_bind||"127.0.0.1"; $("set-port").value=st.balancer_port||1080;
-    $("set-user").value=st.socks_user||""; $("set-pass").value="";
+    $("set-user").value=st.socks_user||""; $("set-pass").value=""; $("clear-socks-auth").checked=false;
     $("set-pass").placeholder=st.socks_auth_enabled?(lang==="fa"?"رمز ذخیره شده؛ برای حفظ آن خالی بگذار":"Saved password; leave blank to keep it"):(lang==="fa"?"رمز عبور پراکسی":"Proxy password");
     $("set-probes").value=st.probes??5;
     $("set-probe-timeout").value=st.probe_timeout_s??8;
@@ -510,7 +510,8 @@ $("btn-network-save").onclick=async()=>{
   ["set-monitor-interval","monitor_interval_s",1,300],
   ["set-restart-max","auto_restart_max",0,20]
  ];
- const settings={balancer_bind:$("set-bind").value,socks_user:$("set-user").value.trim(),socks_pass:$("set-pass").value,auto_restart:$("set-auto-restart").checked};
+ const clearAuth=$("clear-socks-auth").checked;
+ const settings={balancer_bind:$("set-bind").value,socks_user:clearAuth?"":$("set-user").value.trim(),socks_pass:clearAuth?"":$("set-pass").value,clear_socks_auth:clearAuth,auto_restart:$("set-auto-restart").checked};
  for(const [id,key,min,max] of numeric){
   const n=Number($(id).value);
   if(!Number.isInteger(n)||n<min||n>max){toast(key+" must be "+min+".."+max);$(id).focus();return;}
