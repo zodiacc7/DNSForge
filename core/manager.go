@@ -529,6 +529,9 @@ func (m *Manager) StopAll() bool {
 	m.mu.Unlock()
 	m.opWG.Wait()
 	m.mu.Lock()
+	m.busy = false
+	m.mode = "idle"
+	if m.detail == msgStopping { m.detail = "stopped" }
 	m.stopping = false
 	m.mu.Unlock()
 	return running
