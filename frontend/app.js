@@ -381,6 +381,31 @@ async function refresh(){
   }
 }
 
+window.addEventListener("error", event => {
+  toast(event.message || "Unexpected UI error");
+});
+window.addEventListener("keydown", async event => {
+  if (event.key === "Escape") {
+    if ($("delete-modal").style.display !== "none") {
+      pendingDelete=null;
+      $("delete-modal").style.display="none";
+      return;
+    }
+    if (S?.busy) { await api.stopAll(); refresh(); return; }
+    if (editing) { resetForm(); return; }
+  }
+  if (event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === "t") {
+    event.preventDefault();
+    if (S?.busy) { toast(lang==="fa"?"یک عملیات در حال اجراست":"An operation is already running"); return; }
+    await api.startTest();
+    refresh();
+  }
+  if (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === "l") {
+    event.preventDefault();
+    setView("logs-panel");
+  }
+});
+
 // ---------------- events ----------------
 $("btn-test").onclick = async ()=>{ const r = await api.startTest(); toast(r.msg||""); };
 $("btn-best").onclick = async ()=>{ const r = await api.connectBest(); toast(r.msg||""); };
