@@ -222,28 +222,60 @@ func (m *Manager) devEngineDirs() []string {
 }
 
 // launch starts the engine process. The caller holds m.mu.
+type launchedProcess struct {
+	cmd       *exec.Cmd
+	done      chan struct{}
+	kill      func()
+	logFile   *os.File
+	releaseJob func()
+}
+
 func (m *Manager) launch(sv *Server, inst *Instance) bool {
-	bin, _, _ := m.engineBinary(sv.Engine, true)
-	if bin == "" {
-		inst.LastError = "engine not found: not embedded in this build and no valid Engines path"
+	m.mu.Unlock()
+	process, launchErr := m.launchUnlocked(sv, inst)
+	m.mu.Lock()
+	if launchErr != "" {
+		if m.instances[inst.Name] == inst { inst.LastError = launchErr }
 		return false
 	}
+	if isClosed(m.cancel) || m.stopping || m.closing || m.deleting || m.instances[inst.Name] != inst {
+		m.mu.Unlock()
+		process.kill()
+		_ = process.cmd.Wait()
+		_ = process.logFile.Close()
+		close(process.done)
+		m.mu.Lock()
+		return false
+	}
+	inst.proc = process.cmd
+	inst.done = process.done
+	inst.kill = process.kill
+	go func() {
+		waitErr := process.cmd.Wait()
+		if process.releaseJob != nil { process.releaseJob() }
+		_ = process.logFile.Close()
+		close(process.done)
+		m.mu.Lock()
+		if m.instances[inst.Name] == inst && inst.Status != "stopped" {
+			inst.Status = "dead"
+			if waitErr != nil { inst.LastError = "engine exited: " + waitErr.Error() } else { inst.LastError = "engine exited unexpectedly" }
+		}
+		m.mu.Unlock()
+	}()
+	return true
+}
+
+func (m *Manager) launchUnlocked(sv *Server, inst *Instance) (*launchedProcess, string) {
+	bin, _, _ := m.engineBinary(sv.Engine, true)
+	if bin == "" { return nil, "engine not found: not embedded in this build and no valid Engines path" }
 	addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(inst.Port))
 	if err := ensureLocalPortAvailable(inst.Port); err != nil {
-		inst.LastError = fmt.Sprintf("local port %s is already in use: %v", addr, err)
-		return false
+		return nil, fmt.Sprintf("local port %s is already in use: %v", addr, err)
 	}
-
 	runDir := filepath.Join(sv.Dir, "run")
-	if err := os.MkdirAll(runDir, 0o755); err != nil {
-		inst.LastError = "create run directory: " + err.Error()
-		return false
-	}
+	if err := os.MkdirAll(runDir, 0o700); err != nil { return nil, "create run directory: " + err.Error() }
 	cfgRaw, err := os.ReadFile(sv.ConfigPath)
-	if err != nil {
-		inst.LastError = "read profile config: " + err.Error()
-		return false
-	}
+	if err != nil { return nil, "read profile config: " + err.Error() }
 	overrides := map[string]any{"LISTEN_PORT": inst.Port, "LISTEN_IP": "127.0.0.1", "SOCKS5_AUTH": false}
 	if inst.Mode == "test" {
 		for k, v := range map[string]any{
@@ -251,112 +283,66 @@ func (m *Manager) launch(sv *Server, inst *Instance) bool {
 			"SETUP_PACKET_DUPLICATION_COUNT": 1, "SESSION_INIT_RACING_COUNT": 1,
 			"MTU_TEST_RETRIES": 1, "RESOLVER_BALANCING_STRATEGY": 4,
 			"LOG_LEVEL": "WARN",
-		} {
-			overrides[k] = v
-		}
+		} { overrides[k] = v }
 	}
 	runCfg := filepath.Join(runDir, "client_config.toml")
 	if err := atomicWriteFile(runCfg, []byte(TOMLPatch(string(cfgRaw), overrides)), 0o600); err != nil {
-		inst.LastError = "write runtime config: " + err.Error()
-		return false
+		return nil, "write runtime config: " + err.Error()
 	}
-
 	res := sv.ResolversFile
 	if res == "" {
-		if shared := filepath.Join(m.Data, "..", "resolvers.txt"); fileExists(shared) {
-			res = shared
-		} else if shared := filepath.Join(filepath.Dir(m.Profiles), "resolvers.txt"); fileExists(shared) {
-			res = shared
-		}
+		if shared := filepath.Join(m.Data, "..", "resolvers.txt"); fileExists(shared) { res = shared
+		} else if shared := filepath.Join(filepath.Dir(m.Profiles), "resolvers.txt"); fileExists(shared) { res = shared }
 	}
 	eng := LoadEngines(m.Data)[sv.Engine]
 	spec := eng.Args
-	if len(spec) == 0 {
-		spec = []string{"-config", "{config}", "-log", "{log}"}
-	}
+	if len(spec) == 0 { spec = []string{"-config", "{config}", "-log", "{log}"} }
 	args := []string{}
 	for _, a := range spec {
 		switch a {
-		case "{config}":
-			args = append(args, runCfg)
+		case "{config}": args = append(args, runCfg)
 		case "{log}":
 			args = append(args, filepath.Join(runDir, "client.log"))
 		case "{resolvers}":
-			if res != "" {
-				args = append(args, res)
-			}
-		default:
-			args = append(args, a)
+			if res != "" { args = append(args, res) }
+		default: args = append(args, a)
 		}
 	}
 	if len(eng.ResolversArgs) > 0 && res != "" {
 		for _, a := range eng.ResolversArgs {
-			if a == "{resolvers}" {
-				args = append(args, res)
-			} else {
-				args = append(args, a)
-			}
+			if a == "{resolvers}" { args = append(args, res) } else { args = append(args, a) }
 		}
 	}
 	clientLogPath := filepath.Join(runDir, "client.log")
 	rotateLog(clientLogPath, 5<<20, 3)
 	clientLog, err := os.OpenFile(clientLogPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
-	if err != nil {
-		inst.LastError = "open client log: " + err.Error()
-		return false
-	}
+	if err != nil { return nil, "open client log: " + err.Error() }
 	_ = clientLog.Close()
 	logPath := filepath.Join(runDir, "launcher.log")
 	rotateLog(logPath, 5<<20, 3)
 	logFile, err := os.OpenFile(logPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
-	if err != nil {
-		inst.LastError = "open launcher log: " + err.Error()
-		return false
-	}
+	if err != nil { return nil, "open launcher log: " + err.Error() }
 	cmd := exec.Command(bin, args...)
 	configureChildProcess(cmd)
 	cmd.Dir = runDir
-	if logFile != nil {
-		cmd.Stdout, cmd.Stderr = logFile, logFile
-	}
-	inst.proc = cmd
-	inst.done = make(chan struct{})
+	cmd.Stdout, cmd.Stderr = logFile, logFile
 	if err := cmd.Start(); err != nil {
-		inst.LastError = "launch failed: " + err.Error()
-		if logFile != nil { _ = logFile.Close() }
-		close(inst.done)
-		return false
+		_ = logFile.Close()
+		return nil, "launch failed: " + err.Error()
 	}
 	releaseJob, err := attachChildProcess(cmd)
 	if err != nil {
-		inst.LastError = "attach engine process to job object: " + err.Error()
 		_ = cmd.Process.Kill()
 		_ = cmd.Wait()
-		if logFile != nil { _ = logFile.Close() }
-		close(inst.done)
-		return false
+		_ = logFile.Close()
+		return nil, "attach engine process to job object: " + err.Error()
 	}
-	inst.kill = func() {
+	process := &launchedProcess{cmd: cmd, done: make(chan struct{}), logFile: logFile, releaseJob: releaseJob}
+	process.kill = func() {
 		if cmd.Process != nil { _ = cmd.Process.Kill() }
 		if releaseJob != nil { releaseJob() }
 	}
-	go func() {
-		waitErr := cmd.Wait()
-		if releaseJob != nil { releaseJob() }
-		if logFile != nil { _ = logFile.Close() }
-		close(inst.done)
-		m.mu.Lock()
-		if m.instances[inst.Name] == inst && inst.Status != "stopped" {
-			inst.Status = "dead"
-			if waitErr != nil {
-				inst.LastError = "engine exited: " + waitErr.Error()
-			} else {
-				inst.LastError = "engine exited unexpectedly"
-			}
-		}
-		m.mu.Unlock()
-	}()
-	return true
+	return process, ""
 }
 
 func findFreeLocalPort(start, attempts int) (int, error) {
