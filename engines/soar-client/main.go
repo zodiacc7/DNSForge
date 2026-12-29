@@ -17,6 +17,7 @@ package main
 import (
 	"flag"
 	"fmt"
+	"errors"
 	"log/slog"
 	"net"
 	"os"
@@ -24,6 +25,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/getlantern/soar"
 )
@@ -52,6 +54,13 @@ func main() {
 	if err != nil {
 		logger.Error("resolvers", "err", err)
 		os.Exit(2)
+	}
+	if cfg.listenIP != "localhost" {
+		ip := net.ParseIP(cfg.listenIP)
+		if ip == nil || !ip.IsLoopback() {
+			logger.Error("listen address must be loopback; Soar local SOCKS5 must not be exposed to the LAN", "ip", cfg.listenIP)
+			os.Exit(2)
+		}
 	}
 	if len(resolvers) == 0 {
 		logger.Error("no usable resolvers: set the resolver file or RESOLVERS in the config")
@@ -85,7 +94,7 @@ func main() {
 		_ = ln.Close()
 	}()
 
-	if err := serveSOCKS5(ln, client.DialContext, logger); err != nil && !strings.Contains(err.Error(), "use of closed") {
+	if err := serveSOCKS5(ln, client.DialContext, logger); err != nil && !errors.Is(err, net.ErrClosed) {
 		logger.Error("socks5 server", "err", err)
 		os.Exit(1)
 	}
