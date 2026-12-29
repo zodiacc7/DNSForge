@@ -1116,6 +1116,10 @@ func (m *Manager) monitor() {
 		case <-time.After(wait):
 		}
 		m.mu.Lock()
+		if m.deleting || m.closing {
+			m.mu.Unlock()
+			continue
+		}
 		insts := []*Instance{}
 		for _, i := range m.instances {
 			if i.Mode == "run" && (i.Status == "online" || i.Status == "unhealthy" || i.Status == "dead") {
@@ -1152,7 +1156,7 @@ func (m *Manager) monitor() {
 			maxRestarts := int(toInt(s["auto_restart_max"], float64(3)))
 			for _, inst := range insts {
 				m.mu.Lock()
-				restart := m.instances[inst.Name] == inst && inst.Status == "dead" && inst.Restarts < maxRestarts
+				restart := !m.deleting && !m.closing && m.instances[inst.Name] == inst && inst.Status == "dead" && inst.Restarts < maxRestarts
 				if restart { inst.Status = "restarting" }
 				m.mu.Unlock()
 				if restart { m.startRestart(inst.Name, inst) }
@@ -1162,13 +1166,20 @@ func (m *Manager) monitor() {
 }
 
 func (m *Manager) startRestart(name string, old *Instance) {
+	m.mu.Lock()
+	if m.deleting || m.closing {
+		m.mu.Unlock()
+		return
+	}
 	m.monMu.Lock()
 	if m.monClosing {
 		m.monMu.Unlock()
+		m.mu.Unlock()
 		return
 	}
 	m.monWG.Add(1)
 	m.monMu.Unlock()
+	m.mu.Unlock()
 	go func() {
 		defer m.monWG.Done()
 		m.restartInstance(name, old)
