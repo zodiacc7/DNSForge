@@ -278,7 +278,8 @@ func CreateServer(profilesDir, dataDir string, p map[string]any) (bool, string) 
 	}
 	var text string
 	if eng.Format == "toml" {
-		text = TOMLPatch(tpl, patch)
+		text, err = TOMLPatchChecked(tpl, patch)
+		if err != nil { return false, err.Error() }
 	} else {
 		text = tpl
 	}
@@ -368,7 +369,9 @@ func UpdateServer(profilesDir, dataDir string, p map[string]any) (bool, string) 
 		}
 	}
 	if len(patch) > 0 {
-		if err := atomicWriteFile(cfgPath, []byte(TOMLPatch(string(b), patch)), 0o600); err != nil { return false, err.Error() }
+		patched, patchErr := TOMLPatchChecked(string(b), patch)
+		if patchErr != nil { return false, patchErr.Error() }
+		if err := atomicWriteFile(cfgPath, []byte(patched), 0o600); err != nil { return false, err.Error() }
 	}
 	if raw, ok := p["overrides"]; ok {
 		meta := serverMeta{Engine: sv.Engine}
