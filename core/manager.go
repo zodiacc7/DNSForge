@@ -577,37 +577,68 @@ func (m *Manager) runFunnel(only []string, cancel chan struct{}) {
 	// Phase 1 — cheap resolver prefilter (informational; never disqualifies)
 	phase1Lines := map[string][]string{}
 	phase1Total := 0
+	resolverTotals := map[string]int{}
 	for _, sv := range servers {
 		src := sv.ResolversFile
 		if src == "" { src = m.sharedResolvers() }
 		if src != "" { phase1Lines[sv.Name] = readNonEmptyLines(src) }
-		phase1Total += len(phase1Lines[sv.Name])
+		resolverTotals[sv.Name] = len(phase1Lines[sv.Name])
+		phase1Total += resolverTotals[sv.Name]
 	}
 	m.setProgressPercent("phase 1: resolver prefilter", 0)
 	alive := map[string][]string{}
-	resolverTotals := map[string]int{}
+	var aliveMu sync.Mutex
+	var phase1Mu sync.Mutex
 	phase1Done := 0
-	for _, sv := range servers {
-		lines := phase1Lines[sv.Name]
-		resolverTotals[sv.Name] = len(lines)
-		okAlive := []string{}
-		for ri, ln := range lines {
-			if isClosed(cancel) { break }
-			m.setProgress(fmt.Sprintf("phase 1: %s — checking resolver %d/%d", sv.Name, ri+1, len(lines)))
-			if ip, port, valid := ParseResolverEntry(ln); valid {
-				if DNSAlive(ip, port, "www.google.com", 2500*time.Millisecond) { okAlive = append(okAlive, ln) }
+	concurrency := int(toInt(s["test_concurrency"], float64(3)))
+	if concurrency < 1 { concurrency = 1 }
+	if concurrency > 16 { concurrency = 16 }
+	type resolverJob struct { server, line string }
+	jobs := make(chan resolverJob)
+	var resolverWG sync.WaitGroup
+	for worker := 0; worker < concurrency; worker++ {
+		resolverWG.Add(1)
+		go func() {
+			defer resolverWG.Done()
+			for job := range jobs {
+				if isClosed(cancel) { continue }
+				if ip, port, valid := ParseResolverEntry(job.line); valid && DNSAlive(ip, port, "www.google.com", 2500*time.Millisecond) {
+					aliveMu.Lock()
+					alive[job.server] = append(alive[job.server], job.line)
+					aliveMu.Unlock()
+				}
+				phase1Mu.Lock()
+				phase1Done++
+			done := phase1Done
+				phase1Mu.Unlock()
+				pct := 20
+				if phase1Total > 0 { pct = done * 20 / phase1Total }
+				m.setProgressPercent(fmt.Sprintf("phase 1: %d/%d resolvers checked", done, phase1Total), pct)
 			}
-			phase1Done++
-			pct := 20
-			if phase1Total > 0 { pct = phase1Done * 20 / phase1Total }
-			m.setProgressPercent(fmt.Sprintf("phase 1: %d/%d resolvers checked", phase1Done, phase1Total), pct)
+		}()
+	}
+	cancelled := false
+	for _, sv := range servers {
+		for _, line := range phase1Lines[sv.Name] {
+			select {
+			case jobs <- resolverJob{server: sv.Name, line: line}:
+			case <-cancel:
+				cancelled = true
+			}
+			if cancelled { break }
 		}
-		alive[sv.Name] = okAlive
-		if isClosed(cancel) { m.setProgress(msgCancelled); return }
-		m.setProgress(fmt.Sprintf("phase 1: %s — %d/%d resolvers alive", sv.Name, len(okAlive), len(lines)))
+		if cancelled { break }
+	}
+	close(jobs)
+	resolverWG.Wait()
+	if isClosed(cancel) {
+		m.setProgress(msgCancelled)
+		return
+	}
+	for _, sv := range servers {
+		m.setProgress(fmt.Sprintf("phase 1: %s — %d/%d resolvers alive", sv.Name, len(alive[sv.Name]), resolverTotals[sv.Name]))
 	}
 	if phase1Total == 0 { m.setProgressPercent("phase 1: no resolver prefilter configured", 20) }
-
 	// Phase 2 — one light instance per server
 	m.setProgressPercent("phase 2: tunnel probe per server", 20)
 	results := map[string]map[string]any{}
