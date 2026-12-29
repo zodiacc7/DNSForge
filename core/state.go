@@ -2,13 +2,16 @@ package core
 
 import (
 	"encoding/json"
+	"fmt"
+	"net"
 	"os"
 	"path/filepath"
+	"strconv"
+	"sync"
 )
 
-// Settings + results persistence in the app data dir (Phase 0: the data dir
-// path is provided by the desktop shell; later it moves to the OS user config
-// directory).
+var settingsMu sync.Mutex
+var resultsMu sync.Mutex
 
 const defaultSettingsJSON = `{
   "balancer_port": 1080,
@@ -26,6 +29,42 @@ const defaultSettingsJSON = `{
   "socks_pass": ""
 }`
 
+func atomicWriteFile(path string, data []byte, mode os.FileMode) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".dnsforge-*.tmp")
+	if err != nil {
+		return err
+	}
+	tmpName := tmp.Name()
+	defer os.Remove(tmpName)
+	if err := tmp.Chmod(mode); err != nil {
+		tmp.Close()
+		return err
+	}
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(tmpName, path); err != nil {
+		if removeErr := os.Remove(path); removeErr != nil && !os.IsNotExist(removeErr) {
+			return err
+		}
+		if retryErr := os.Rename(tmpName, path); retryErr != nil {
+			return retryErr
+		}
+	}
+	return nil
+}
+
 func LoadSettings(dataDir string) map[string]any {
 	out := map[string]any{}
 	_ = json.Unmarshal([]byte(defaultSettingsJSON), &out)
@@ -40,30 +79,101 @@ func LoadSettings(dataDir string) map[string]any {
 	return out
 }
 
-func SaveSettings(dataDir string, updates map[string]any) map[string]any {
+func settingInt(s map[string]any, key string) int {
+	switch v := s[key].(type) {
+	case float64:
+		return int(v)
+	case int:
+		return v
+	case int64:
+		return int(v)
+	case json.Number:
+		n, _ := v.Int64()
+		return int(n)
+	case string:
+		n, _ := strconv.Atoi(v)
+		return n
+	default:
+		return 0
+	}
+}
+
+func ValidateSettings(s map[string]any) error {
+	checks := []struct {
+		key string
+		min int
+		max int
+	}{
+		{"balancer_port", 1, 65535},
+		{"probes", 1, 50},
+		{"probe_timeout_s", 1, 120},
+		{"download_kb", 1, 50000},
+		{"test_concurrency", 1, 32},
+		{"test_instance_wait_s", 5, 300},
+		{"port_base", 1024, 60000},
+		{"auto_restart_max", 0, 20},
+		{"monitor_interval_s", 1, 300},
+	}
+	for _, c := range checks {
+		n := settingInt(s, c.key)
+		if n < c.min || n > c.max {
+			return fmt.Errorf("%s must be between %d and %d", c.key, c.min, c.max)
+		}
+	}
+	bind, ok := s["balancer_bind"].(string)
+	if !ok || bind == "" {
+		return fmt.Errorf("balancer_bind is required")
+	}
+	ip := net.ParseIP(bind)
+	loopback := bind == "localhost" || (ip != nil && ip.IsLoopback())
+	if bind != "0.0.0.0" && bind != "::" && ip == nil && bind != "localhost" {
+		return fmt.Errorf("balancer_bind must be a valid IP address or localhost")
+	}
+	user, _ := s["socks_user"].(string)
+	pass, _ := s["socks_pass"].(string)
+	if len(user) > 255 || len(pass) > 255 {
+		return fmt.Errorf("SOCKS5 credentials must not exceed 255 bytes")
+	}
+	if (user == "") != (pass == "") {
+		return fmt.Errorf("SOCKS5 username and password must both be set or both be empty")
+	}
+	if !loopback && (user == "" || pass == "") {
+		return fmt.Errorf("LAN proxy sharing requires both SOCKS5 username and password")
+	}
+	return nil
+}
+
+func SaveSettingsChecked(dataDir string, updates map[string]any) (map[string]any, error) {
+	settingsMu.Lock()
+	defer settingsMu.Unlock()
 	s := LoadSettings(dataDir)
 	for k, v := range updates {
 		s[k] = v
 	}
-	// normalize through JSON so every caller sees the same types (float64 etc.)
-	if b, err := json.Marshal(s); err == nil {
-		norm := map[string]any{}
-		if json.Unmarshal(b, &norm) == nil {
-			s = norm
-		}
+	if err := ValidateSettings(s); err != nil {
+		return s, err
 	}
-	_ = os.MkdirAll(dataDir, 0o755)
-	if b, err := json.MarshalIndent(s, "", "  "); err == nil {
-		_ = os.WriteFile(filepath.Join(dataDir, "settings.json"), b, 0o644)
+	b, err := json.MarshalIndent(s, "", "  ")
+	if err != nil {
+		return s, err
 	}
+	if err := atomicWriteFile(filepath.Join(dataDir, "settings.json"), b, 0o600); err != nil {
+		return s, err
+	}
+	return s, nil
+}
+
+func SaveSettings(dataDir string, updates map[string]any) map[string]any {
+	s, _ := SaveSettingsChecked(dataDir, updates)
 	return s
 }
 
 func SaveResults(dataDir string, results map[string]map[string]any) {
-	_ = os.MkdirAll(dataDir, 0o755)
+	resultsMu.Lock()
+	defer resultsMu.Unlock()
 	b, err := json.MarshalIndent(results, "", "  ")
 	if err == nil {
-		_ = os.WriteFile(filepath.Join(dataDir, "results.json"), b, 0o644)
+		_ = atomicWriteFile(filepath.Join(dataDir, "results.json"), b, 0o600)
 	}
 }
 
