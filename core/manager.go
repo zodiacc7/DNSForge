@@ -228,12 +228,10 @@ func (m *Manager) launch(sv *Server, inst *Instance) bool {
 		return false
 	}
 	addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(inst.Port))
-	probe, err := net.Listen("tcp", addr)
-	if err != nil {
+	if err := ensureLocalPortAvailable(inst.Port); err != nil {
 		inst.LastError = fmt.Sprintf("local port %s is already in use: %v", addr, err)
 		return false
 	}
-	_ = probe.Close()
 
 	runDir := filepath.Join(sv.Dir, "run")
 	if err := os.MkdirAll(runDir, 0o755); err != nil {
@@ -346,6 +344,12 @@ func (m *Manager) launch(sv *Server, inst *Instance) bool {
 		m.mu.Unlock()
 	}()
 	return true
+}
+
+func ensureLocalPortAvailable(port int) error {
+	ln, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
+	if err != nil { return err }
+	return ln.Close()
 }
 
 func rotateLog(path string, maxBytes int64, backups int) {
