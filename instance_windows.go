@@ -3,8 +3,6 @@
 package main
 
 import (
-	"syscall"
-
 	"golang.org/x/sys/windows"
 )
 
@@ -31,4 +29,3 @@ func releaseSingleInstance() {
 	}
 }
 
-var _ = syscall.Errno(0)
