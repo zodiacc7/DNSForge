@@ -2,6 +2,7 @@ package core
 
 import (
 	"encoding/binary"
+	"io"
 	"net"
 	"sort"
 	"strconv"
@@ -22,6 +23,8 @@ type Balancer struct {
 	alive   bool
 	stopped bool
 	ln      net.Listener
+	clients map[net.Conn]struct{}
+	sem     chan struct{}
 	rr      int // round-robin cursor; only touched under mgr.mu in pick
 }
 
@@ -33,7 +36,7 @@ type BalancerState struct {
 }
 
 func NewBalancer(bind string, port int, mgr *Manager, user, pass string) *Balancer {
-	return &Balancer{bind: bind, port: port, mgr: mgr, user: user, pass: pass}
+	return &Balancer{bind: bind, port: port, mgr: mgr, user: user, pass: pass, clients: map[net.Conn]struct{}{}, sem: make(chan struct{}, 256)}
 }
 
 func (b *Balancer) State() BalancerState {
@@ -71,19 +74,41 @@ func (b *Balancer) Stop() {
 	b.stopped = true
 	b.alive = false
 	ln := b.ln
+	clients := make([]net.Conn, 0, len(b.clients))
+	for conn := range b.clients { clients = append(clients, conn) }
 	b.mu.Unlock()
-	if ln != nil {
-		_ = ln.Close()
-	}
+	if ln != nil { _ = ln.Close() }
+	for _, conn := range clients { _ = conn.Close() }
 }
 
 func (b *Balancer) accept(ln net.Listener) {
 	for {
 		conn, err := ln.Accept()
-		if err != nil {
-			return // listener closed by Stop
+		if err != nil { return }
+		select {
+		case b.sem <- struct{}{}:
+		default:
+			_ = conn.Close()
+			continue
 		}
-		go b.handle(conn)
+		b.mu.Lock()
+		if b.stopped {
+			b.mu.Unlock()
+			<-b.sem
+			_ = conn.Close()
+			return
+		}
+		b.clients[conn] = struct{}{}
+		b.mu.Unlock()
+		go func(c net.Conn) {
+			defer func() {
+				b.mu.Lock()
+				delete(b.clients, c)
+				b.mu.Unlock()
+				<-b.sem
+			}()
+			b.handle(c)
+		}(conn)
 	}
 }
 
@@ -225,14 +250,14 @@ func (b *Balancer) handle(client net.Conn) {
 		break
 	}
 	if uconn == nil {
-		client.Write([]byte{5, 1, 0, 1, 0, 0, 0, 0, 0, 0})
+		_, _ = client.Write([]byte{5, 1, 0, 1, 0, 0, 0, 0, 0, 0})
 		return
 	}
 	defer uconn.Close()
 	var portOut [2]byte
 	binary.BigEndian.PutUint16(portOut[:], uint16(b.port))
-	client.Write(append([]byte{5, 0, 0, 1, 0, 0, 0, 0}, portOut[:]...))
-	client.SetDeadline(time.Time{})
+	if _, err := client.Write(append([]byte{5, 0, 0, 1, 0, 0, 0, 0}, portOut[:]...)); err != nil { return }
+	if err := client.SetDeadline(time.Time{}); err != nil { return }
 	relay(client, uconn, upstream.Name)
 }
 
@@ -248,23 +273,15 @@ func containsByte(b []byte, c byte) bool {
 func relay(a, b net.Conn, name string) {
 	done := make(chan struct{}, 2)
 	pump := func(src, dst net.Conn) {
-		defer func() { done <- struct{}{} }()
-		buf := make([]byte, 65536)
-		for {
-			n, err := src.Read(buf)
-			if n > 0 {
-				if _, werr := dst.Write(buf[:n]); werr != nil {
-					return
-				}
-			}
-			if err != nil {
-				return
-			}
-		}
+		_, _ = io.Copy(dst, src)
+		if cw, ok := dst.(interface{ CloseWrite() error }); ok { _ = cw.CloseWrite() }
+		done <- struct{}{}
 	}
 	go pump(a, b)
 	go pump(b, a)
 	<-done
 	<-done
+	_ = a.Close()
+	_ = b.Close()
 }
 
