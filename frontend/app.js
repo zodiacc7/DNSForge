@@ -4,6 +4,7 @@
 
 const $ = id => document.getElementById(id);
 let S = null, lang = "fa", editing = null, armedDel = null, armedTimer = null, resolverSets = [], deleteAllArmed = false;
+let serverTableSig = "", logOptionsSig = "", refreshBusy = false;
 
 const I18N = {
   fa: {
@@ -198,7 +199,7 @@ function render(){
   if (S.mode==="testing"){
     pw.style.display="block";
     $("test-progress").textContent = S.test_progress || "…";
-    $("progress-bar").style.width = "38%";
+    $("progress-bar").style.width = Math.max(0,Math.min(100,Number(S.test_progress_percent)||0)) + "%";
   } else pw.style.display = "none";
   if ((S.servers||[]).some(s=>s.insecure_open_proxy)){
     $("open-proxy-warning").style.display="block";
@@ -206,6 +207,8 @@ function render(){
   } else $("open-proxy-warning").style.display="none";
 
   const res = S.results || {};
+  const tableSig = JSON.stringify({servers:S.servers||[],results:res,instances:(S.instances||[]).filter(i=>i.mode==="run")});
+  if (tableSig !== serverTableSig) {
   const tb = $("tbody"); tb.innerHTML="";
   (S.servers||[]).forEach(sv=>{
     const r = res[sv.name] || {};
@@ -230,7 +233,9 @@ function render(){
         <button class="small" data-del="${esc(sv.name)}">${armedDel===sv.name ? "✔ "+t("sureDel") : "🗑"}</button></td>`;
     tb.appendChild(tr);
   });
-  $("no-results").style.display = Object.keys(res).length ? "none" : "block";
+  serverTableSig = tableSig;
+  }
+  $("no-results").style.display = (S.servers||[]).length ? "none" : "block";
   // selects
   const enames = Object.keys(S.engines||{});
   const sel = $("sv-engine");
@@ -238,7 +243,13 @@ function render(){
     sel.innerHTML = enames.map(n=>`<option value="${n}">${S.engines[n].label||n}</option>`).join("");
   }
   syncEngineForm();
-  $("log-server").innerHTML = (S.servers||[]).map(s=>`<option value="${s.name}">${s.name}</option>`).join("");
+  const logSig = JSON.stringify((S.servers||[]).map(s=>s.name));
+  if (logSig !== logOptionsSig) {
+    const previousLog = $("log-server").value;
+    $("log-server").innerHTML = (S.servers||[]).map(s=>`<option value="${esc(s.name)}">${esc(s.name)}</option>`).join("");
+    if ((S.servers||[]).some(s=>s.name===previousLog)) $("log-server").value=previousLog;
+    logOptionsSig = logSig;
+  }
   renderEngines(enames);
   // settings inputs
   const st = S.settings || {};
@@ -289,7 +300,21 @@ function renderEngines(enames){
 }
 
 async function refresh(){
-  try{ S = await api.getState(); render(); if (!$("global-resolvers").dataset.loaded) { $("global-resolvers").value=await api.getResolvers(); $("global-resolvers").dataset.loaded="1"; } } catch(e){ console.warn(e); }
+  if (refreshBusy) return;
+  refreshBusy = true;
+  try {
+    S = await api.getState();
+    render();
+    if (!$("global-resolvers").dataset.loaded) {
+      $("global-resolvers").value=await api.getResolvers();
+      $("global-resolvers").dataset.loaded="1";
+    }
+  } catch(e) {
+    console.warn(e);
+    toast(e?.message || String(e));
+  } finally {
+    refreshBusy = false;
+  }
 }
 
 // ---------------- events ----------------
@@ -329,7 +354,8 @@ async function loadEdit(name){
   syncEngineForm();
   $("sv-method").value=String(d.method??"1");
   $("sv-domains").value=(d.domains||[]).join(", ");
-  $("sv-key").value=d.key||"";
+  $("sv-key").value="";
+  $("sv-key").placeholder=lang==="fa"?"برای حفظ کلید فعلی خالی بگذار":"Leave blank to keep the saved key";
   $("sv-overrides").value=JSON.stringify(d.overrides||{});
   $("sv-resolver-set").value=d.resolver_set||"";
   setView("servers-panel");
@@ -376,10 +402,12 @@ document.addEventListener("click", async e=>{
   if (d.binsave){
     const inp = [...document.querySelectorAll("input[data-bin]")].find(i => i.dataset.bin === d.binsave);
     const r = await api.saveEngine(d.binsave, inp ? inp.value.trim() : "");
+    if (!r?.ok) { toast(r?.error || "Could not save engine path"); return; }
     engSig = ""; toast(t("saved")); refresh(); return;
   }
   if (d.binreset){
-    await api.saveEngine(d.binreset, "");
+    const r = await api.saveEngine(d.binreset, "");
+    if (!r?.ok) { toast(r?.error || "Could not reset engine path"); return; }
     engSig = ""; toast(t("saved")); refresh(); return;
   }
 });
@@ -399,7 +427,10 @@ function setView(target){
  const active=document.querySelector(".nav-link.active [data-i]");if(active)document.querySelector(".crumb b").textContent=active.textContent;
 }
 document.querySelectorAll(".nav-link").forEach(a=>a.addEventListener("click",e=>{e.preventDefault();setView(a.getAttribute("href").slice(1));}));
-applyLang();loadResolverSets();refresh();setView("overview");setInterval(refresh,2000);
+applyLang();loadResolverSets();setView("overview");
+async function refreshLoop(){ await refresh(); setTimeout(refreshLoop, S?.busy ? 1000 : 5000); }
+refreshLoop();
+window.addEventListener("unhandledrejection", e=>{ console.warn(e.reason); toast(e.reason?.message || String(e.reason || "Unexpected error")); });
 if (!bridge) {
   document.body.insertAdjacentHTML("afterbegin",
     `<div id="preview-banner" class="warn-note" style="max-width:1040px;margin:12px auto">${t("preview")}</div>`);
