@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"unicode/utf8"
 )
 
@@ -85,31 +86,35 @@ func LoadEngines(dataDir string) map[string]Engine {
 	return out
 }
 
-func SaveEngine(dataDir, name string, patch map[string]any) map[string]Engine {
+var engineSettingsMu sync.Mutex
+
+func SaveEngineChecked(dataDir, name string, patch map[string]any) (map[string]Engine, error) {
+	engineSettingsMu.Lock()
+	defer engineSettingsMu.Unlock()
+	if _, ok := enginePresets[name]; !ok { return LoadEngines(dataDir), ErrUnknownEngine }
 	path := filepath.Join(dataDir, "engines.json")
 	user := map[string]map[string]any{}
 	if b, err := os.ReadFile(path); err == nil {
-		_ = json.Unmarshal(b, &user)
+		if err := json.Unmarshal(b, &user); err != nil { return LoadEngines(dataDir), err }
+	} else if !os.IsNotExist(err) {
+		return LoadEngines(dataDir), err
 	}
 	cur := map[string]any{}
-	if prev, ok := user[name]; ok {
-		cur = prev
-	}
+	if prev, ok := user[name]; ok { cur = prev }
 	for _, k := range []string{"binary", "args", "resolvers_args", "label"} {
-		if v, ok := patch[k]; ok {
-			cur[k] = v
-		}
+		if v, ok := patch[k]; ok { cur[k] = v }
 	}
-	// An empty binary means "use the copy embedded in DNSForge": drop the override.
-	if s, _ := cur["binary"].(string); s == "" {
-		delete(cur, "binary")
-	}
+	if s, _ := cur["binary"].(string); s == "" { delete(cur, "binary") }
 	user[name] = cur
-	_ = os.MkdirAll(dataDir, 0o755)
-	if b, err := json.MarshalIndent(user, "", "  "); err == nil {
-		_ = os.WriteFile(path, b, 0o644)
-	}
-	return LoadEngines(dataDir)
+	b, err := json.MarshalIndent(user, "", "  ")
+	if err != nil { return LoadEngines(dataDir), err }
+	if err := atomicWriteFile(path, b, 0o600); err != nil { return LoadEngines(dataDir), err }
+	return LoadEngines(dataDir), nil
+}
+
+func SaveEngine(dataDir, name string, patch map[string]any) map[string]Engine {
+	engines, _ := SaveEngineChecked(dataDir, name, patch)
+	return engines
 }
 
 func toStringSlice(a []any) []string {
@@ -202,8 +207,8 @@ func GetTemplate(dataDir, engine string) (string, error) {
 	}
 	p := TemplatePath(dataDir, engine)
 	if _, err := os.Stat(p); os.IsNotExist(err) {
-		_ = os.MkdirAll(filepath.Dir(p), 0o755)
-		_ = os.WriteFile(p, []byte(defaultTemplates[engine]), 0o644)
+		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil { return "", err }
+		if err := atomicWriteFile(p, []byte(defaultTemplates[engine]), 0o600); err != nil { return "", err }
 	}
 	b, err := os.ReadFile(p)
 	if err != nil {
@@ -216,8 +221,7 @@ func SaveTemplate(dataDir, engine, text string) error {
 	if _, ok := enginePresets[engine]; !ok {
 		return ErrUnknownEngine
 	}
-	_ = os.MkdirAll(filepath.Dir(TemplatePath(dataDir, engine)), 0o755)
-	return os.WriteFile(TemplatePath(dataDir, engine), []byte(text), 0o644)
+	return atomicWriteFile(TemplatePath(dataDir, engine), []byte(text), 0o600)
 }
 
 // SafeName validates a profile directory name.
