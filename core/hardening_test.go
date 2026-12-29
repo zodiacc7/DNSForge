@@ -171,8 +171,12 @@ func TestStopAllWaitsForOperationsAndBlocksNewStarts(t *testing.T) {
 		m.mu.Lock()
 		stopping := m.stopping
 		m.mu.Unlock()
-		if stopping { break }
-		if time.Now().After(deadline) { t.Fatal("StopAll did not enter stopping state") }
+		if stopping {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("StopAll did not enter stopping state")
+		}
 		time.Sleep(time.Millisecond)
 	}
 	if ok, _ := m.StartTest(nil); ok {
@@ -193,14 +197,20 @@ func TestSettingsPersistPasswordOutsidePlaintextField(t *testing.T) {
 		"socks_user": "dnsforge",
 		"socks_pass": "test-secret-value",
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	raw, err := os.ReadFile(filepath.Join(data, "settings.json"))
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if strings.Contains(string(raw), `"socks_pass":`) {
 		t.Fatal("password was written to the plaintext settings field")
 	}
 	settings, err := LoadSettingsChecked(data)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if settings["socks_pass"] != "test-secret-value" {
 		t.Fatalf("password round trip = %#v", settings["socks_pass"])
 	}
@@ -208,10 +218,16 @@ func TestSettingsPersistPasswordOutsidePlaintextField(t *testing.T) {
 
 func TestClearSavedSOCKSCredentials(t *testing.T) {
 	data := filepath.Join(t.TempDir(), "data")
-	if _, err := SaveSettingsChecked(data, map[string]any{"socks_user":"u","socks_pass":"p"}); err != nil { t.Fatal(err) }
-	if _, err := SaveSettingsChecked(data, map[string]any{"clear_socks_auth":true}); err != nil { t.Fatal(err) }
+	if _, err := SaveSettingsChecked(data, map[string]any{"socks_user": "u", "socks_pass": "p"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := SaveSettingsChecked(data, map[string]any{"clear_socks_auth": true}); err != nil {
+		t.Fatal(err)
+	}
 	settings, err := LoadSettingsChecked(data)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if settings["socks_user"] != "" || settings["socks_pass"] != "" {
 		t.Fatalf("credentials were not cleared: %#v", settings)
 	}
@@ -220,14 +236,22 @@ func TestClearSavedSOCKSCredentials(t *testing.T) {
 func TestTOMLPatchReplacesMultilineArrayAndPreservesFollowingKeys(t *testing.T) {
 	source := "ARRAY = [\n  \"old-one\",\n  \"old-two\" # end comment\n]\nAFTER = 7\n"
 	patched, err := TOMLPatchChecked(source, map[string]any{"ARRAY": []string{"new"}})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	values, err := TOMLParseChecked(patched)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if got, ok := values["ARRAY"].([]string); !ok || len(got) != 1 || got[0] != "new" {
 		t.Fatalf("patched array = %#v; source=%s", values["ARRAY"], patched)
 	}
-	if values["AFTER"] != int64(7) { t.Fatalf("following key was lost: %#v", values["AFTER"]) }
-	if !strings.Contains(patched, "# end comment") { t.Fatal("closing-line comment was not preserved") }
+	if values["AFTER"] != int64(7) {
+		t.Fatalf("following key was lost: %#v", values["AFTER"])
+	}
+	if !strings.Contains(patched, "# end comment") {
+		t.Fatal("closing-line comment was not preserved")
+	}
 }
 
 func TestTOMLPatchCheckedRejectsInvalidInput(t *testing.T) {

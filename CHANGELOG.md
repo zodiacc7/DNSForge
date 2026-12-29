@@ -4,6 +4,34 @@ All notable changes to DNSForge are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+Line-by-line review of the resolver-set branch (`feat/dnsforge-workspace-resolver-sets`).
+
+### Fixed
+
+- Tag builds and `release_tag` dispatches: the version was never parsed (the workflow
+  escaped `${TAG#v}`), so those builds failed at version validation.
+- The single-instance guard existed but was never called. A second copy of DNSForge now
+  shows a message and exits instead of sharing the data directory.
+- Data race in the engine wait: it read the process state while `cmd.Wait` wrote it on
+  another goroutine. The wait now uses the exit channel.
+- Importing servers is refused during a Smart Test or connection, like creating one.
+- A saved SOCKS password that cannot be decrypted (for example after the file was copied
+  to another Windows account) no longer blocks every settings change. Enter the password
+  again to fix it.
+- Server edits: a rejected update no longer leaves a partial write; an empty resolver list
+  no longer writes the text `<nil>`; overrides removed in the edit form are reverted in the
+  profile; overrides cannot replace the domains, key, method or listen address.
+- TOML: string values use only escapes TOML accepts; a multi-line array that is not being
+  patched no longer hides the keys after it.
+- UI: Escape inside a form field no longer stops running tunnels. The per-server resolver
+  list refreshes after a resolver set is saved or deleted.
+
+### Changed
+
+- CI checks `gofmt` for the project's Go files and syntax-checks `frontend/app.js`.
+
 ## [0.4.0] - 2026-12-27
 
 The engine embedding shipped in the v0.3.0 pre-release, which had no changelog entry at

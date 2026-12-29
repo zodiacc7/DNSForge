@@ -51,7 +51,9 @@ func serveSOCKS5(ln net.Listener, dial dialFunc, logger *slog.Logger) error {
 
 func handleSOCKS5(c net.Conn, dial dialFunc) error {
 	defer c.Close()
-	if err := c.SetDeadline(time.Now().Add(10 * time.Second)); err != nil { return err }
+	if err := c.SetDeadline(time.Now().Add(10 * time.Second)); err != nil {
+		return err
+	}
 
 	// greeting: VER NMETHODS METHODS...
 	hdr := make([]byte, 2)
@@ -133,7 +135,9 @@ func handleSOCKS5(c net.Conn, dial dialFunc) error {
 	if err := reply(c, repSucceeded); err != nil {
 		return err
 	}
-	if err := c.SetDeadline(time.Time{}); err != nil { return err }
+	if err := c.SetDeadline(time.Time{}); err != nil {
+		return err
+	}
 	relay(c, upstream)
 	return nil
 }
@@ -142,8 +146,12 @@ func handleSOCKS5(c net.Conn, dial dialFunc) error {
 func writeAll(c net.Conn, data []byte) error {
 	for len(data) > 0 {
 		n, err := c.Write(data)
-		if err != nil { return err }
-		if n == 0 { return io.ErrShortWrite }
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return io.ErrShortWrite
+		}
 		data = data[n:]
 	}
 	return nil
@@ -170,11 +178,17 @@ func relay(a, b net.Conn) {
 			n, err := src.Read(buf)
 			if n > 0 {
 				touch()
-				if werr := writeAll(dst, buf[:n]); werr != nil { break }
+				if werr := writeAll(dst, buf[:n]); werr != nil {
+					break
+				}
 			}
-			if err != nil { break }
+			if err != nil {
+				break
+			}
 		}
-		if cw, ok := dst.(interface{ CloseWrite() error }); ok { _ = cw.CloseWrite() }
+		if cw, ok := dst.(interface{ CloseWrite() error }); ok {
+			_ = cw.CloseWrite()
+		}
 	}
 	_ = a.SetDeadline(time.Now().Add(2 * time.Minute))
 	_ = b.SetDeadline(time.Now().Add(2 * time.Minute))
@@ -188,7 +202,9 @@ func relay(a, b net.Conn) {
 
 func contains(values []byte, value byte) bool {
 	for _, item := range values {
-		if item == value { return true }
+		if item == value {
+			return true
+		}
 	}
 	return false
 }

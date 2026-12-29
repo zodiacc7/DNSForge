@@ -2,6 +2,7 @@ package core
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -69,30 +70,49 @@ func WriteFileAtomic(path string, data []byte, mode os.FileMode) error {
 	return atomicWriteFile(path, data, mode)
 }
 
+// errSecretUnreadable means the saved SOCKS password is present but cannot be
+// decrypted (for example the file was copied from another Windows account). The
+// other settings still load; the password is treated as not set so the user can
+// enter it again instead of being locked out of every settings change.
+var errSecretUnreadable = errors.New("saved SOCKS password cannot be decrypted; enter the password again")
+
 func LoadSettingsChecked(dataDir string) (map[string]any, error) {
 	out := map[string]any{}
-	if err := json.Unmarshal([]byte(defaultSettingsJSON), &out); err != nil { return nil, err }
+	if err := json.Unmarshal([]byte(defaultSettingsJSON), &out); err != nil {
+		return nil, err
+	}
 	path := filepath.Join(dataDir, "settings.json")
 	b, err := os.ReadFile(path)
 	if err != nil {
-		if os.IsNotExist(err) { return out, nil }
+		if os.IsNotExist(err) {
+			return out, nil
+		}
 		return out, err
 	}
 	user := map[string]any{}
-	if err := json.Unmarshal(b, &user); err != nil { return out, fmt.Errorf("decode settings.json: %w", err) }
+	if err := json.Unmarshal(b, &user); err != nil {
+		return out, fmt.Errorf("decode settings.json: %w", err)
+	}
+	var secretErr error
 	if protected, ok := user["socks_pass_protected"].(string); ok && protected != "" {
 		pass, err := unprotectSecret(protected)
-		if err != nil { return out, fmt.Errorf("decrypt SOCKS password: %w", err) }
-		user["socks_pass"] = pass
+		if err != nil {
+			secretErr = fmt.Errorf("%w: %v", errSecretUnreadable, err)
+			user["socks_pass"] = ""
+		} else {
+			user["socks_pass"] = pass
+		}
 	}
 	delete(user, "socks_pass_protected")
-	for k, v := range user { out[k] = v }
-	return out, nil
+	for k, v := range user {
+		out[k] = v
+	}
+	return out, secretErr
 }
 
 func LoadSettings(dataDir string) map[string]any {
 	settings, err := LoadSettingsChecked(dataDir)
-	if err != nil {
+	if err != nil && !errors.Is(err, errSecretUnreadable) {
 		out := map[string]any{}
 		_ = json.Unmarshal([]byte(defaultSettingsJSON), &out)
 		return out
@@ -141,7 +161,9 @@ func ValidateSettings(s map[string]any) error {
 			return fmt.Errorf("%s must be between %d and %d", c.key, c.min, c.max)
 		}
 	}
-	if _, ok := s["auto_restart"].(bool); !ok { return fmt.Errorf("auto_restart must be boolean") }
+	if _, ok := s["auto_restart"].(bool); !ok {
+		return fmt.Errorf("auto_restart must be boolean")
+	}
 	bind, ok := s["balancer_bind"].(string)
 	if !ok || bind == "" {
 		return fmt.Errorf("balancer_bind is required")
@@ -169,36 +191,56 @@ func SaveSettingsChecked(dataDir string, updates map[string]any) (map[string]any
 	settingsMu.Lock()
 	defer settingsMu.Unlock()
 	s, loadErr := LoadSettingsChecked(dataDir)
-	if loadErr != nil { return nil, loadErr }
+	if loadErr != nil && !errors.Is(loadErr, errSecretUnreadable) {
+		return nil, loadErr
+	}
 	storedPass, _ := s["socks_pass"].(string)
 	clearAuth, _ := updates["clear_socks_auth"].(bool)
-	if clearAuth { s["socks_user"], s["socks_pass"] = "", "" }
+	if clearAuth {
+		s["socks_user"], s["socks_pass"] = "", ""
+	}
 	for k, v := range updates {
-		if k == "clear_socks_auth" || (clearAuth && (k == "socks_user" || k == "socks_pass")) { continue }
+		if k == "clear_socks_auth" || (clearAuth && (k == "socks_user" || k == "socks_pass")) {
+			continue
+		}
 		if k == "socks_pass" {
-			if value, ok := v.(string); ok && value == "" && storedPass != "" { continue }
+			if value, ok := v.(string); ok && value == "" && storedPass != "" {
+				continue
+			}
 		}
 		s[k] = v
 	}
 	normalized, err := json.Marshal(s)
-	if err != nil { return s, err }
-	if err := json.Unmarshal(normalized, &s); err != nil { return s, err }
+	if err != nil {
+		return s, err
+	}
+	if err := json.Unmarshal(normalized, &s); err != nil {
+		return s, err
+	}
 	if err := ValidateSettings(s); err != nil {
 		return s, err
 	}
 	persisted := make(map[string]any, len(s))
-	for k, v := range s { persisted[k] = v }
+	for k, v := range s {
+		persisted[k] = v
+	}
 	pass, _ := s["socks_pass"].(string)
 	delete(persisted, "socks_pass")
 	delete(persisted, "socks_pass_protected")
 	if pass != "" {
 		protected, err := protectSecret(pass)
-		if err != nil { return s, err }
+		if err != nil {
+			return s, err
+		}
 		persisted["socks_pass_protected"] = protected
 	}
 	b, err := json.MarshalIndent(persisted, "", "  ")
-	if err != nil { return s, err }
-	if err := atomicWriteFile(filepath.Join(dataDir, "settings.json"), b, 0o600); err != nil { return s, err }
+	if err != nil {
+		return s, err
+	}
+	if err := atomicWriteFile(filepath.Join(dataDir, "settings.json"), b, 0o600); err != nil {
+		return s, err
+	}
 	return s, nil
 }
 
@@ -211,7 +253,9 @@ func SaveResultsChecked(dataDir string, results map[string]map[string]any) error
 	resultsMu.Lock()
 	defer resultsMu.Unlock()
 	b, err := json.MarshalIndent(results, "", "  ")
-	if err != nil { return err }
+	if err != nil {
+		return err
+	}
 	return atomicWriteFile(filepath.Join(dataDir, "results.json"), b, 0o600)
 }
 
@@ -223,10 +267,14 @@ func LoadResultsChecked(dataDir string) (map[string]map[string]any, error) {
 	out := map[string]map[string]any{}
 	b, err := os.ReadFile(filepath.Join(dataDir, "results.json"))
 	if err != nil {
-		if os.IsNotExist(err) { return out, nil }
+		if os.IsNotExist(err) {
+			return out, nil
+		}
 		return out, err
 	}
-	if err := json.Unmarshal(b, &out); err != nil { return out, fmt.Errorf("decode results.json: %w", err) }
+	if err := json.Unmarshal(b, &out); err != nil {
+		return out, fmt.Errorf("decode results.json: %w", err)
+	}
 	return out, nil
 }
 

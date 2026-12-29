@@ -15,9 +15,9 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
-	"errors"
 	"log/slog"
 	"net"
 	"os"

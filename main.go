@@ -22,6 +22,13 @@ var assetsFS embed.FS
 var assets, _ = fs.Sub(assetsFS, "frontend")
 
 func main() {
+	// One DNSForge per user session: a second copy would share the data dir and
+	// its settings/results files.
+	if !acquireSingleInstance() {
+		notifyAlreadyRunning()
+		return
+	}
+	defer releaseSingleInstance()
 	// The engine clients are compiled into this exe; core extracts them on demand.
 	core.SetEmbeddedEngines(bundle.FS())
 	app := NewApp()

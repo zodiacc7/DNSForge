@@ -7,5 +7,5 @@ import "os/exec"
 func configureChildProcess(cmd *exec.Cmd) {}
 
 func attachChildProcess(cmd *exec.Cmd) (func(), error) {
-	return func(){}, nil
+	return func() {}, nil
 }

@@ -91,24 +91,38 @@ var engineSettingsMu sync.Mutex
 func SaveEngineChecked(dataDir, name string, patch map[string]any) (map[string]Engine, error) {
 	engineSettingsMu.Lock()
 	defer engineSettingsMu.Unlock()
-	if _, ok := enginePresets[name]; !ok { return LoadEngines(dataDir), ErrUnknownEngine }
+	if _, ok := enginePresets[name]; !ok {
+		return LoadEngines(dataDir), ErrUnknownEngine
+	}
 	path := filepath.Join(dataDir, "engines.json")
 	user := map[string]map[string]any{}
 	if b, err := os.ReadFile(path); err == nil {
-		if err := json.Unmarshal(b, &user); err != nil { return LoadEngines(dataDir), err }
+		if err := json.Unmarshal(b, &user); err != nil {
+			return LoadEngines(dataDir), err
+		}
 	} else if !os.IsNotExist(err) {
 		return LoadEngines(dataDir), err
 	}
 	cur := map[string]any{}
-	if prev, ok := user[name]; ok { cur = prev }
-	for _, k := range []string{"binary", "args", "resolvers_args", "label"} {
-		if v, ok := patch[k]; ok { cur[k] = v }
+	if prev, ok := user[name]; ok {
+		cur = prev
 	}
-	if s, _ := cur["binary"].(string); s == "" { delete(cur, "binary") }
+	for _, k := range []string{"binary", "args", "resolvers_args", "label"} {
+		if v, ok := patch[k]; ok {
+			cur[k] = v
+		}
+	}
+	if s, _ := cur["binary"].(string); s == "" {
+		delete(cur, "binary")
+	}
 	user[name] = cur
 	b, err := json.MarshalIndent(user, "", "  ")
-	if err != nil { return LoadEngines(dataDir), err }
-	if err := atomicWriteFile(path, b, 0o600); err != nil { return LoadEngines(dataDir), err }
+	if err != nil {
+		return LoadEngines(dataDir), err
+	}
+	if err := atomicWriteFile(path, b, 0o600); err != nil {
+		return LoadEngines(dataDir), err
+	}
 	return LoadEngines(dataDir), nil
 }
 
@@ -207,8 +221,12 @@ func GetTemplate(dataDir, engine string) (string, error) {
 	}
 	p := TemplatePath(dataDir, engine)
 	if _, err := os.Stat(p); os.IsNotExist(err) {
-		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil { return "", err }
-		if err := atomicWriteFile(p, []byte(defaultTemplates[engine]), 0o600); err != nil { return "", err }
+		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+			return "", err
+		}
+		if err := atomicWriteFile(p, []byte(defaultTemplates[engine]), 0o600); err != nil {
+			return "", err
+		}
 	}
 	b, err := os.ReadFile(p)
 	if err != nil {

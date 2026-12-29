@@ -5,8 +5,8 @@ import (
 	"encoding/hex"
 	"io/fs"
 	"os"
-	"time"
 	"path/filepath"
+	"time"
 )
 
 // embeddedEngines holds the engine clients compiled into DNSForge.exe
@@ -47,7 +47,9 @@ func extractEmbeddedEngine(name string) (path string, ok bool) {
 	if st, err := os.Stat(target); err == nil && st.Mode().IsRegular() && st.Size() == int64(len(data)) {
 		if cached, readErr := os.ReadFile(target); readErr == nil {
 			cachedSum := sha256.Sum256(cached)
-			if cachedSum == sum { return target, true }
+			if cachedSum == sum {
+				return target, true
+			}
 		}
 	}
 
@@ -60,7 +62,11 @@ func extractEmbeddedEngine(name string) (path string, ok bool) {
 		return "", false
 	}
 	tmpName := tmp.Name()
-	if err := tmp.Chmod(0o700); err != nil { _ = tmp.Close(); _ = os.Remove(tmpName); return "", false }
+	if err := tmp.Chmod(0o700); err != nil {
+		_ = tmp.Close()
+		_ = os.Remove(tmpName)
+		return "", false
+	}
 	_, werr := tmp.Write(data)
 	syncErr := tmp.Sync()
 	cerr := tmp.Close()
@@ -84,12 +90,18 @@ func extractEmbeddedEngine(name string) (path string, ok bool) {
 
 func cleanupEngineCache(root, keep string) {
 	entries, err := os.ReadDir(root)
-	if err != nil { return }
+	if err != nil {
+		return
+	}
 	cutoff := time.Now().Add(-30 * 24 * time.Hour)
 	for _, entry := range entries {
-		if !entry.IsDir() { continue }
+		if !entry.IsDir() {
+			continue
+		}
 		path := filepath.Join(root, entry.Name())
-		if path == keep { continue }
+		if path == keep {
+			continue
+		}
 		if st, err := os.Stat(path); err == nil && st.ModTime().Before(cutoff) {
 			_ = os.RemoveAll(path)
 		}

@@ -13,23 +13,23 @@ import (
 // Server is one tunnel profile: the engine template + the only three things
 // that differ per server (domains, key, method) + optional overrides.
 type Server struct {
-	Name             string   `json:"name"`
-	Dir              string   `json:"-"`
-	ConfigPath       string   `json:"-"`
-	Domains          []string `json:"domains"`
-	Port             int      `json:"port"`
-	ListenIP         string   `json:"listen_ip"`
-	EncryptionMethod any      `json:"encryption_method"`
-	KeyMasked        string   `json:"key_masked"`
-	HasKey           bool     `json:"has_key"`
-	Duplication      any      `json:"duplication"`
-	Engine           string   `json:"engine"`
-	EngineLabel      string   `json:"engine_label"`
-	ResolversCount   int      `json:"resolvers_count"`
-	ResolversFile    string   `json:"-"`
-	ResolverSet      string   `json:"resolver_set"`
-	ResolverSetMissing bool   `json:"resolver_set_missing,omitempty"`
-	InsecureOpen     bool     `json:"insecure_open_proxy"`
+	Name               string   `json:"name"`
+	Dir                string   `json:"-"`
+	ConfigPath         string   `json:"-"`
+	Domains            []string `json:"domains"`
+	Port               int      `json:"port"`
+	ListenIP           string   `json:"listen_ip"`
+	EncryptionMethod   any      `json:"encryption_method"`
+	KeyMasked          string   `json:"key_masked"`
+	HasKey             bool     `json:"has_key"`
+	Duplication        any      `json:"duplication"`
+	Engine             string   `json:"engine"`
+	EngineLabel        string   `json:"engine_label"`
+	ResolversCount     int      `json:"resolvers_count"`
+	ResolversFile      string   `json:"-"`
+	ResolverSet        string   `json:"resolver_set"`
+	ResolverSetMissing bool     `json:"resolver_set_missing,omitempty"`
+	InsecureOpen       bool     `json:"insecure_open_proxy"`
 }
 
 type serverMeta struct {
@@ -40,7 +40,9 @@ type serverMeta struct {
 }
 
 func MaskKey(k string) string {
-	if k == "" { return "" }
+	if k == "" {
+		return ""
+	}
 	return "••••••••"
 }
 
@@ -64,11 +66,17 @@ func ListServers(profilesDir, dataDir string) []Server {
 			continue
 		}
 		cfg, parseErr := TOMLParseChecked(string(b))
-		if parseErr != nil { continue }
+		if parseErr != nil {
+			continue
+		}
 		meta := serverMeta{Engine: "masterdns"}
 		if mb, err := os.ReadFile(filepath.Join(dir, "server.json")); err == nil {
-			if json.Unmarshal(mb, &meta) != nil { continue }
-		} else if !os.IsNotExist(err) { continue }
+			if json.Unmarshal(mb, &meta) != nil {
+				continue
+			}
+		} else if !os.IsNotExist(err) {
+			continue
+		}
 		sv := Server{
 			Name: name, Dir: dir, ConfigPath: cfgPath,
 			Domains:          toStrSlice(cfg["DOMAINS"]),
@@ -89,7 +97,11 @@ func ListServers(profilesDir, dataDir string) []Server {
 		if meta.ResolverSet != "" {
 			rp := filepath.Join(dataDir, "resolver-sets", SafeName(meta.ResolverSet)+".txt")
 			sv.ResolversFile = rp
-			if fileExists(rp) { sv.ResolversCount = len(readNonEmptyLines(rp)) } else { sv.ResolverSetMissing = true }
+			if fileExists(rp) {
+				sv.ResolversCount = len(readNonEmptyLines(rp))
+			} else {
+				sv.ResolverSetMissing = true
+			}
 		} else if sv.ResolversFile == "" {
 			if rp := filepath.Join(dir, "client_resolvers.txt"); fileExists(rp) {
 				sv.ResolversFile = rp
@@ -135,9 +147,17 @@ func hasConcreteResolverValue(value any) bool {
 	case string:
 		return hasConcreteResolverText(v)
 	case []string:
-		for _, item := range v { if hasConcreteResolverText(item) { return true } }
+		for _, item := range v {
+			if hasConcreteResolverText(item) {
+				return true
+			}
+		}
 	case []any:
-		for _, item := range v { if hasConcreteResolverValue(item) { return true } }
+		for _, item := range v {
+			if hasConcreteResolverValue(item) {
+				return true
+			}
+		}
 	case map[string]any:
 		return hasTemplateResolverField(v)
 	}
@@ -146,15 +166,21 @@ func hasConcreteResolverValue(value any) bool {
 
 func hasTemplateResolverField(values map[string]any) bool {
 	for key, value := range values {
-		if strings.EqualFold(key, "RESOLVERS") && hasConcreteResolverValue(value) { return true }
-		if nested, ok := value.(map[string]any); ok && hasTemplateResolverField(nested) { return true }
+		if strings.EqualFold(key, "RESOLVERS") && hasConcreteResolverValue(value) {
+			return true
+		}
+		if nested, ok := value.(map[string]any); ok && hasTemplateResolverField(nested) {
+			return true
+		}
 	}
 	return false
 }
 
 func hasTemplateSoarResolvers(dataDir string) bool {
 	tpl, err := GetTemplate(dataDir, "soar")
-	if err != nil { return false }
+	if err != nil {
+		return false
+	}
 	values, err := TOMLParseChecked(tpl)
 	return err == nil && hasTemplateResolverField(values)
 }
@@ -197,13 +223,19 @@ func domainKey(s string) string {
 func duplicateDomains(profilesDir, dataDir, current string, domains []string) string {
 	seen := map[string]bool{}
 	for _, sv := range ListServers(profilesDir, dataDir) {
-		if sv.Name == current { continue }
-		for _, d := range sv.Domains { seen[domainKey(d)] = true }
+		if sv.Name == current {
+			continue
+		}
+		for _, d := range sv.Domains {
+			seen[domainKey(d)] = true
+		}
 	}
 	local := map[string]bool{}
 	for _, d := range domains {
 		k := domainKey(d)
-		if k == "" || seen[k] || local[k] { return d }
+		if k == "" || seen[k] || local[k] {
+			return d
+		}
 		local[k] = true
 	}
 	return ""
@@ -238,13 +270,19 @@ func CreateServer(profilesDir, dataDir string, p map[string]any) (bool, string) 
 		return false, ErrExists.Error()
 	}
 	created := false
-	defer func() { if !created { _ = os.RemoveAll(dir) } }()
+	defer func() {
+		if !created {
+			_ = os.RemoveAll(dir)
+		}
+	}()
 	domains := splitDomains(toString2(p["domains"], ""))
 	if len(domains) == 0 {
 		return false, ErrNoDomains.Error()
 	}
 	for _, domain := range domains {
-		if !validDomainName(domain) { return false, fmt.Sprintf("invalid domain: %s", domain) }
+		if !validDomainName(domain) {
+			return false, fmt.Sprintf("invalid domain: %s", domain)
+		}
 	}
 	if dup := duplicateDomains(profilesDir, dataDir, "", domains); dup != "" {
 		return false, fmt.Sprintf("domain already exists: %s", dup)
@@ -262,7 +300,9 @@ func CreateServer(profilesDir, dataDir string, p map[string]any) (bool, string) 
 	resolverPath := ""
 	if resolverSet != "" {
 		resolverPath = filepath.Join(dataDir, "resolver-sets", resolverSet+".txt")
-		if !fileExists(resolverPath) { return false, "selected resolver set does not exist" }
+		if !fileExists(resolverPath) {
+			return false, "selected resolver set does not exist"
+		}
 	}
 	if engine == "soar" && !hasSoarResolverSource(profilesDir, dataDir, resolverText, resolverPath) {
 		return false, "Soar requires at least one concrete resolver address; CIDR-only lists are not supported"
@@ -273,7 +313,9 @@ func CreateServer(profilesDir, dataDir string, p map[string]any) (bool, string) 
 			return false, ErrBadOverrides.Error()
 		}
 	}
-	if err := validateTOMLOverrides(overrides); err != nil { return false, err.Error() }
+	if err := validateTOMLOverrides(overrides); err != nil {
+		return false, err.Error()
+	}
 	tpl, err := GetTemplate(dataDir, engine)
 	if err != nil {
 		return false, err.Error()
@@ -287,13 +329,17 @@ func CreateServer(profilesDir, dataDir string, p map[string]any) (bool, string) 
 		"LISTEN_IP":              "127.0.0.1",
 	}
 	for k, v := range overrides {
-		if k == "LISTEN_IP" || k == "LISTEN_PORT" || k == "SOCKS5_AUTH" { continue }
+		if managedOverrideKeys[k] {
+			continue
+		}
 		patch[k] = v
 	}
 	var text string
 	if eng.Format == "toml" {
 		text, err = TOMLPatchChecked(tpl, patch)
-		if err != nil { return false, err.Error() }
+		if err != nil {
+			return false, err.Error()
+		}
 	} else {
 		text = tpl
 	}
@@ -304,20 +350,54 @@ func CreateServer(profilesDir, dataDir string, p map[string]any) (bool, string) 
 		return false, err.Error()
 	}
 	if res := resolverText; res != "" {
-		if err := atomicWriteFile(filepath.Join(dir, "client_resolvers.txt"), []byte(res+"\n"), 0o600); err != nil { return false, err.Error() }
+		if err := atomicWriteFile(filepath.Join(dir, "client_resolvers.txt"), []byte(res+"\n"), 0o600); err != nil {
+			return false, err.Error()
+		}
 	}
 	// The engine binary is deliberately NOT stored per profile: it is resolved
 	// at launch time (see Manager.engineBinary), so profiles never pin a stale path.
 	extraRaw, _ := json.Marshal(overrides)
 	meta := serverMeta{Engine: engine, Method: method, ResolverSet: resolverSet, ExtraOverride: extraRaw}
 	mb, err := json.MarshalIndent(meta, "", "  ")
-	if err != nil { return false, err.Error() }
-	if err := atomicWriteFile(filepath.Join(dir, "server.json"), mb, 0o600); err != nil { return false, err.Error() }
+	if err != nil {
+		return false, err.Error()
+	}
+	if err := atomicWriteFile(filepath.Join(dir, "server.json"), mb, 0o600); err != nil {
+		return false, err.Error()
+	}
 	created = true
 	return true, fmt.Sprintf("server %s created", name)
 }
 
+// managedOverrideKeys are owned by the server form or by the launcher. A JSON
+// override for one of them is ignored, so the profile stays consistent with its
+// form fields.
+var managedOverrideKeys = map[string]bool{
+	"DOMAINS": true, "ENCRYPTION_KEY": true, "DATA_ENCRYPTION_METHOD": true,
+	"LISTEN_IP": true, "LISTEN_PORT": true, "SOCKS5_AUTH": true,
+}
+
+// templateTopLevel returns the top-level scalar/array keys of the engine template.
+func templateTopLevel(dataDir, engine string) (map[string]any, error) {
+	tpl, err := GetTemplate(dataDir, engine)
+	if err != nil {
+		return nil, err
+	}
+	values, err := TOMLParseChecked(tpl)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]any{}
+	for k, v := range values {
+		if _, isTable := v.(map[string]any); !isTable {
+			out[k] = v
+		}
+	}
+	return out, nil
+}
+
 // UpdateServer patches only the differing keys (manual edits are preserved).
+// Every check runs before the first write, so a rejected update changes nothing.
 func UpdateServer(profilesDir, dataDir string, p map[string]any) (bool, string) {
 	name := SafeName(toString2(p["name"], ""))
 	dir := filepath.Join(profilesDir, name)
@@ -326,18 +406,32 @@ func UpdateServer(profilesDir, dataDir string, p map[string]any) (bool, string) 
 		return false, ErrNotFound.Error()
 	}
 	b, err := os.ReadFile(cfgPath)
-	if err != nil { return false, err.Error() }
+	if err != nil {
+		return false, err.Error()
+	}
 	sv := GetServer(profilesDir, dataDir, name)
 	if sv == nil {
 		return false, ErrNotFound.Error()
 	}
+	meta := serverMeta{Engine: sv.Engine}
+	if mb, err := os.ReadFile(filepath.Join(dir, "server.json")); err == nil {
+		_ = json.Unmarshal(mb, &meta)
+	}
+
+	resolverSet := ""
+	if raw, ok := p["resolver_set"]; ok {
+		resolverSet = SafeName(toString2(raw, ""))
+		if resolverSet != "" && !fileExists(filepath.Join(dataDir, "resolver-sets", resolverSet+".txt")) {
+			return false, "selected resolver set does not exist"
+		}
+	}
 	if sv.Engine == "soar" {
 		candidate := ""
 		existing := sv.ResolversFile
-		if rawSet, ok := p["resolver_set"]; ok {
+		if _, ok := p["resolver_set"]; ok {
 			existing = ""
-			if set := SafeName(toString2(rawSet, "")); set != "" {
-				existing = filepath.Join(dataDir, "resolver-sets", set+".txt")
+			if resolverSet != "" {
+				existing = filepath.Join(dataDir, "resolver-sets", resolverSet+".txt")
 			}
 		}
 		if raw, ok := p["resolvers_text"]; ok {
@@ -350,12 +444,17 @@ func UpdateServer(profilesDir, dataDir string, p map[string]any) (bool, string) 
 			return false, "Soar requires at least one concrete resolver address; CIDR-only lists are not supported"
 		}
 	}
+
 	patch := map[string]any{}
 	if rawDomains, ok := p["domains"]; ok {
 		domains := splitDomains(toString2(rawDomains, ""))
-		if len(domains) == 0 { return false, ErrNoDomains.Error() }
+		if len(domains) == 0 {
+			return false, ErrNoDomains.Error()
+		}
 		for _, domain := range domains {
-			if !validDomainName(domain) { return false, fmt.Sprintf("invalid domain: %s", domain) }
+			if !validDomainName(domain) {
+				return false, fmt.Sprintf("invalid domain: %s", domain)
+			}
 		}
 		if dup := duplicateDomains(profilesDir, dataDir, name, domains); dup != "" {
 			return false, fmt.Sprintf("domain already exists: %s", dup)
@@ -371,49 +470,107 @@ func UpdateServer(profilesDir, dataDir string, p map[string]any) (bool, string) 
 	if m, ok := p["method"]; ok && m != nil {
 		patch["DATA_ENCRYPTION_METHOD"] = int(toInt(m, float64(1)))
 	}
+
+	// overrides: the edit form always sends the full set, so keys that were
+	// removed from it must be reverted in the TOML too.
 	ov := map[string]any{}
-	if raw := toString2(p["overrides"], ""); raw != "" && raw != "{}" {
-		if err := json.Unmarshal([]byte(raw), &ov); err != nil {
-			return false, ErrBadOverrides.Error()
-		}
-		if err := validateTOMLOverrides(ov); err != nil { return false, err.Error() }
-		for k, v := range ov {
-			if k == "LISTEN_IP" || k == "LISTEN_PORT" || k == "SOCKS5_AUTH" { continue }
-			patch[k] = v
-		}
-	}
-	if len(patch) > 0 {
-		patched, patchErr := TOMLPatchChecked(string(b), patch)
-		if patchErr != nil { return false, patchErr.Error() }
-		if err := atomicWriteFile(cfgPath, []byte(patched), 0o600); err != nil { return false, err.Error() }
-	}
+	hasOverrides := false
 	if raw, ok := p["overrides"]; ok {
-		meta := serverMeta{Engine: sv.Engine}
-		if mb, err := os.ReadFile(filepath.Join(dir, "server.json")); err == nil { _ = json.Unmarshal(mb, &meta) }
-		if strings.TrimSpace(toString2(raw, "")) == "" { ov = map[string]any{} }
-		extraRaw, err := json.Marshal(ov)
-		if err != nil { return false, err.Error() }
-		meta.ExtraOverride = extraRaw
-		mb, err := json.MarshalIndent(meta, "", "  ")
-		if err != nil { return false, err.Error() }
-		if err := os.WriteFile(filepath.Join(dir, "server.json"), mb, 0o600); err != nil { return false, err.Error() }
-	}
-	if raw, ok := p["resolver_set"]; ok {
-		meta := serverMeta{Engine: sv.Engine}
-		if mb, err := os.ReadFile(filepath.Join(dir, "server.json")); err == nil { _ = json.Unmarshal(mb, &meta) }
-		meta.ResolverSet = SafeName(toString2(raw, ""))
-		if meta.ResolverSet != "" && !fileExists(filepath.Join(dataDir, "resolver-sets", meta.ResolverSet+".txt")) { return false, "selected resolver set does not exist" }
-		if mb, err := json.MarshalIndent(meta, "", "  "); err == nil {
-			if err := os.WriteFile(filepath.Join(dir, "server.json"), mb, 0o600); err != nil { return false, err.Error() }
+		hasOverrides = true
+		if text := strings.TrimSpace(toString2(raw, "")); text != "" {
+			if err := json.Unmarshal([]byte(text), &ov); err != nil {
+				return false, ErrBadOverrides.Error()
+			}
+		}
+		if err := validateTOMLOverrides(ov); err != nil {
+			return false, err.Error()
 		}
 	}
-	if res, ok := p["resolvers_text"]; ok {
+	var remove []string
+	if hasOverrides {
+		previous := map[string]any{}
+		if len(meta.ExtraOverride) > 0 {
+			_ = json.Unmarshal(meta.ExtraOverride, &previous)
+		}
+		for k := range ov {
+			if !managedOverrideKeys[k] {
+				patch[k] = ov[k]
+			}
+		}
+		if len(previous) > 0 {
+			tpl, err := templateTopLevel(dataDir, sv.Engine)
+			if err != nil {
+				return false, err.Error()
+			}
+			for k := range previous {
+				if managedOverrideKeys[k] {
+					continue
+				}
+				if _, still := ov[k]; still {
+					continue
+				}
+				if v, ok := tpl[k]; ok {
+					patch[k] = v // back to the template value
+				} else {
+					remove = append(remove, k)
+				}
+			}
+		}
+	}
+
+	patched := string(b)
+	if len(patch) > 0 {
+		patched, err = TOMLPatchChecked(patched, patch)
+		if err != nil {
+			return false, err.Error()
+		}
+	}
+	patched, err = TOMLRemoveKeysChecked(patched, remove)
+	if err != nil {
+		return false, err.Error()
+	}
+
+	// Validation is done; write.
+	if patched != string(b) {
+		if err := atomicWriteFile(cfgPath, []byte(patched), 0o600); err != nil {
+			return false, err.Error()
+		}
+	}
+	if resolverText, ok := p["resolvers_text"]; ok {
 		rp := filepath.Join(dir, "client_resolvers.txt")
-		if s := strings.TrimSpace(fmt.Sprintf("%v", res)); s != "" {
-			if err := atomicWriteFile(rp, []byte(s+"\n"), 0o600); err != nil { return false, err.Error() }
+		if s := strings.TrimSpace(toString2(resolverText, "")); s != "" {
+			if err := atomicWriteFile(rp, []byte(s+"\n"), 0o600); err != nil {
+				return false, err.Error()
+			}
 		} else if fileExists(rp) {
-			if err := os.Remove(rp); err != nil && !os.IsNotExist(err) { return false, err.Error() } // fall back to the shared resolvers file
+			// empty text: fall back to the shared resolvers file
+			if err := os.Remove(rp); err != nil && !os.IsNotExist(err) {
+				return false, err.Error()
+			}
 		}
+	}
+	if hasOverrides {
+		stored := map[string]any{}
+		for k, v := range ov {
+			if !managedOverrideKeys[k] {
+				stored[k] = v
+			}
+		}
+		raw, err := json.Marshal(stored)
+		if err != nil {
+			return false, err.Error()
+		}
+		meta.ExtraOverride = raw
+	}
+	if _, ok := p["resolver_set"]; ok {
+		meta.ResolverSet = resolverSet
+	}
+	mb, err := json.MarshalIndent(meta, "", "  ")
+	if err != nil {
+		return false, err.Error()
+	}
+	if err := atomicWriteFile(filepath.Join(dir, "server.json"), mb, 0o600); err != nil {
+		return false, err.Error()
 	}
 	return true, "server updated"
 }

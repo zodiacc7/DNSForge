@@ -161,14 +161,24 @@ func TestSoarRequiresConcreteResolvers(t *testing.T) {
 		t.Fatal("shared resolver must not override an existing local CIDR-only list")
 	}
 	template, err := TOMLPatchChecked(defaultTemplates["soar"], map[string]any{"RESOLVERS": []string{"1.1.1.1:53"}})
-	if err != nil { t.Fatal(err) }
-	if err := SaveTemplate(data, "soar", template); err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := SaveTemplate(data, "soar", template); err != nil {
+		t.Fatal(err)
+	}
 	loadedTemplate, err := GetTemplate(data, "soar")
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	parsedTemplate, err := TOMLParseChecked(loadedTemplate)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	t.Logf("Soar template resolver parse: %#v", parsedTemplate["RESOLVERS"])
-	if !hasTemplateResolverField(parsedTemplate) { t.Fatal("template resolver field was not found after TOML parse") }
+	if !hasTemplateResolverField(parsedTemplate) {
+		t.Fatal("template resolver field was not found after TOML parse")
+	}
 	if !hasSoarResolverSource(profiles, data, "10.0.0.0/24", "") {
 		t.Fatal("concrete resolver in custom Soar template was not recognized")
 	}

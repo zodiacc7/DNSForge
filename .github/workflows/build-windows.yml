@@ -39,6 +39,13 @@ jobs:
           go vet . ./core/ ./engines/bundle/
           go test -count=1 . ./core/ ./engines/bundle/
           go test -race -count=1 ./core/
+      - name: "formatting and frontend syntax"
+        shell: bash
+        run: |
+          files=$(git ls-files '*.go' | grep -v '^engines/src/')
+          unformatted=$(gofmt -l $files)
+          if [ -n "$unformatted" ]; then echo "gofmt needed:"; echo "$unformatted"; exit 1; fi
+          node --check frontend/app.js
       - name: Refresh engine sources at pinned upstream commits
         shell: bash
         run: scripts/vendor-engines.sh
@@ -80,10 +87,10 @@ jobs:
           TAG=""
           if [ "$GITHUB_REF_TYPE" = "tag" ]; then
             TAG="$GITHUB_REF_NAME"
-            V="\${TAG#v}"
+            V="${TAG#v}"
           elif [ -n "$RELEASE_TAG_INPUT" ]; then
             TAG="$RELEASE_TAG_INPUT"
-            V="\${TAG#v}"
+            V="${TAG#v}"
           else
             V="$VERSION_INPUT"
           fi

@@ -27,10 +27,10 @@ A plain-text group consists of a domain line, a fixed 32-byte key line, and an o
 
 Example:
 
-    v.whitedns1.shop
+    t1.example.com
     c8328f9d541860df1637b9b3ed7b990e
 
-    v.whitedns3.shop
+    t3.example.com
     9d7aedcaf1f94e784a24fdfc1348a337
 
 Coding methods may be numeric (0, 1, or another supported method number) or names such as None and xor. A value following the key is interpreted as the coding method; key contents are not restricted to hexadecimal or Base64. Duplicate domains are skipped across imports, even if a duplicate is supplied with a different key. Comma-separated domains stay together as one server.

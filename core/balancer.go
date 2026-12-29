@@ -76,10 +76,16 @@ func (b *Balancer) Stop() {
 	b.alive = false
 	ln := b.ln
 	clients := make([]net.Conn, 0, len(b.clients))
-	for conn := range b.clients { clients = append(clients, conn) }
+	for conn := range b.clients {
+		clients = append(clients, conn)
+	}
 	b.mu.Unlock()
-	if ln != nil { _ = ln.Close() }
-	for _, conn := range clients { _ = conn.Close() }
+	if ln != nil {
+		_ = ln.Close()
+	}
+	for _, conn := range clients {
+		_ = conn.Close()
+	}
 }
 
 func (b *Balancer) accept(ln net.Listener) {
@@ -89,12 +95,18 @@ func (b *Balancer) accept(ln net.Listener) {
 		if err != nil {
 			b.mu.Lock()
 			stopped := b.stopped
-			if stopped { b.alive = false }
+			if stopped {
+				b.alive = false
+			}
 			b.mu.Unlock()
-			if stopped || errors.Is(err, net.ErrClosed) { return }
+			if stopped || errors.Is(err, net.ErrClosed) {
+				return
+			}
 			if ne, ok := err.(net.Error); ok && ne.Temporary() {
 				time.Sleep(backoff)
-				if backoff < time.Second { backoff *= 2 }
+				if backoff < time.Second {
+					backoff *= 2
+				}
 				continue
 			}
 			b.mu.Lock()
@@ -153,7 +165,9 @@ func (b *Balancer) pick(exclude map[string]bool) *Instance {
 func (b *Balancer) handle(client net.Conn) {
 	defer client.Close()
 	deadline := time.Now().Add(20 * time.Second)
-	if err := client.SetDeadline(deadline); err != nil { return }
+	if err := client.SetDeadline(deadline); err != nil {
+		return
+	}
 	// greeting
 	g, err := recvExact(client, 2)
 	if err != nil || len(g) != 2 || g[0] != 5 || g[1] == 0 {
@@ -259,9 +273,13 @@ func (b *Balancer) handle(client net.Conn) {
 	var uconn net.Conn
 	for attempt := 0; attempt < 3; attempt++ {
 		remaining := time.Until(deadline)
-		if remaining <= 0 { break }
+		if remaining <= 0 {
+			break
+		}
 		attemptTimeout := 5 * time.Second
-		if remaining < attemptTimeout { attemptTimeout = remaining }
+		if remaining < attemptTimeout {
+			attemptTimeout = remaining
+		}
 		cand := b.pick(tried)
 		if cand == nil {
 			break
@@ -281,8 +299,12 @@ func (b *Balancer) handle(client net.Conn) {
 	defer uconn.Close()
 	var portOut [2]byte
 	binary.BigEndian.PutUint16(portOut[:], uint16(b.port))
-	if err := writeFull(client, append([]byte{5, 0, 0, 1, 0, 0, 0, 0}, portOut[:]...)); err != nil { return }
-	if err := client.SetDeadline(time.Time{}); err != nil { return }
+	if err := writeFull(client, append([]byte{5, 0, 0, 1, 0, 0, 0, 0}, portOut[:]...)); err != nil {
+		return
+	}
+	if err := client.SetDeadline(time.Time{}); err != nil {
+		return
+	}
 	relay(client, uconn, upstream.Name)
 }
 
@@ -312,11 +334,17 @@ func relay(a, b net.Conn, name string) {
 			n, err := src.Read(buf)
 			if n > 0 {
 				touch()
-				if werr := writeFull(dst, buf[:n]); werr != nil { break }
+				if werr := writeFull(dst, buf[:n]); werr != nil {
+					break
+				}
 			}
-			if err != nil { break }
+			if err != nil {
+				break
+			}
 		}
-		if cw, ok := dst.(interface{ CloseWrite() error }); ok { _ = cw.CloseWrite() }
+		if cw, ok := dst.(interface{ CloseWrite() error }); ok {
+			_ = cw.CloseWrite()
+		}
 	}
 	_ = a.SetDeadline(time.Now().Add(2 * time.Minute))
 	_ = b.SetDeadline(time.Now().Add(2 * time.Minute))
@@ -327,4 +355,3 @@ func relay(a, b net.Conn, name string) {
 	_ = a.Close()
 	_ = b.Close()
 }
-

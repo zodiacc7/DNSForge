@@ -420,6 +420,8 @@ window.addEventListener("keydown", async event => {
       $("delete-modal").style.display="none";
       return;
     }
+    // Escape inside a form field only leaves the field; it must not stop tunnels.
+    if (/^(INPUT|TEXTAREA|SELECT)$/.test(event.target?.tagName || "")) return;
     if (S?.busy) { await apiCall("stopAll",); refresh(); return; }
     if (editing) { resetForm(); return; }
   }
@@ -526,12 +528,12 @@ $("btn-delete-all").onclick=async()=>{
 };
 $("btn-resolver-set-save").onclick=async()=>{
  const r=await apiCall("saveResolverSet",$("resolver-set-name").value,$("resolver-set-text").value);toast(r.msg||r.error||(r.ok?t("done"):t("saveFailed")));
- if(r.ok){resolverSets=await apiCall("getResolverSets",);$("sv-resolver-set").dataset.loaded="";render();renderResolverSetOptions();}
+ if(r.ok){resolverSets=await apiCall("getResolverSets",);$("sv-resolver-set").dataset.loaded="";serverTableSig="";render();renderResolverSetOptions();}
 };
 $("btn-resolver-set-load").onclick=()=>{const x=resolverSets.find(x=>x.name===$("resolver-set-list").value);if(x){$("resolver-set-name").value=x.name;$("resolver-set-text").value=x.text||"";}};
 $("btn-resolver-set-delete").onclick=async()=>{
  const n=$("resolver-set-list").value;if(!n){toast(lang==="fa"?"یک مجموعه Resolver انتخاب کن":"Select a resolver set");return;}const r=await apiCall("deleteResolverSet",n);toast(r.msg||r.error||(r.ok?t("done"):t("saveFailed")));
- if(r.ok){resolverSets=await apiCall("getResolverSets",);$("sv-resolver-set").dataset.loaded="";render();renderResolverSetOptions();}
+ if(r.ok){resolverSets=await apiCall("getResolverSets",);$("sv-resolver-set").dataset.loaded="";serverTableSig="";render();renderResolverSetOptions();}
 };
 $("btn-network-save").onclick=async()=>{
  const numeric=[
