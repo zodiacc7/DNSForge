@@ -219,10 +219,18 @@ func SaveResults(dataDir string, results map[string]map[string]any) {
 	_ = SaveResultsChecked(dataDir, results)
 }
 
-func LoadResults(dataDir string) map[string]map[string]any {
+func LoadResultsChecked(dataDir string) (map[string]map[string]any, error) {
 	out := map[string]map[string]any{}
-	if b, err := os.ReadFile(filepath.Join(dataDir, "results.json")); err == nil {
-		_ = json.Unmarshal(b, &out)
+	b, err := os.ReadFile(filepath.Join(dataDir, "results.json"))
+	if err != nil {
+		if os.IsNotExist(err) { return out, nil }
+		return out, err
 	}
+	if err := json.Unmarshal(b, &out); err != nil { return out, fmt.Errorf("decode results.json: %w", err) }
+	return out, nil
+}
+
+func LoadResults(dataDir string) map[string]map[string]any {
+	out, _ := LoadResultsChecked(dataDir)
 	return out
 }
