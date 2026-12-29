@@ -418,10 +418,20 @@ $("btn-lang").onclick = ()=>{ lang = lang==="fa" ? "en" : "fa"; applyLang(); ren
 $("sv-engine").addEventListener("change", syncEngineForm);
 
 $("btn-sv-save").onclick = async ()=>{
-  const body = { name: editing || $("sv-name").value.trim(),
-    engine: $("sv-engine").value, method: parseInt($("sv-method").value),
-    domains: $("sv-domains").value, key: $("sv-key").value, resolver_set: $("sv-resolver-set").value,
-    overrides: $("sv-overrides").value || "{}" };
+  const name=editing||$("sv-name").value.trim();
+  const domains=$("sv-domains").value.split(",").map(x=>x.trim()).filter(Boolean);
+  const domainPattern=/^(?=.{1,253}$)(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$/;
+  if(!name){toast(lang==="fa"?"نام سرور الزامی است":"Server name is required");$("sv-name").focus();return;}
+  if(!domains.length||domains.some(d=>!domainPattern.test(d))){toast(lang==="fa"?"دامنه نامعتبر است":"Invalid domain");$("sv-domains").focus();return;}
+  const key=$("sv-key").value.trim();
+  if(!editing&&!key){toast(lang==="fa"?"کلید الزامی است":"Key is required");$("sv-key").focus();return;}
+  let overrides;
+  try{
+    overrides=JSON.parse($("sv-overrides").value||"{}");
+    if(!overrides||Array.isArray(overrides)||typeof overrides!=="object")throw new Error("Overrides must be a JSON object");
+  }catch(e){toast(e.message||"Invalid overrides JSON");$("sv-overrides").focus();return;}
+  const body = { name, engine: $("sv-engine").value, method: parseInt($("sv-method").value),
+    domains: domains.join(","), key, resolver_set: $("sv-resolver-set").value, overrides: JSON.stringify(overrides) };
   const r = editing ? await api.updateServer(body) : await api.createServer(body);
   toast(r.msg || r.error || "");
   if (r.ok){ resetForm(); refresh(); }
