@@ -52,7 +52,6 @@ DNSForge چند موتور تونل DNS را اجرا می‌کند و با Smar
 هدف فعلی Windows x64 است. Go و Wails CLI نسخه 2.17.5 را نصب کن و سپس:
 
     scripts/vendor-engines.sh
-    scripts/vendor-engines.sh
     scripts/build-engines.sh windows amd64
     wails build -platform windows/amd64 -tags desktop,production
 
