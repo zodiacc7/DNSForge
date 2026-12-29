@@ -197,6 +197,13 @@ func (a *App) SaveEngineBinary(engine, binary string) map[string]any {
 		st, err := os.Stat(binary)
 		if err != nil { return map[string]any{"ok": false, "error": err.Error()} }
 		if !st.Mode().IsRegular() { return map[string]any{"ok": false, "error": "engine path must be a regular file"} }
+		if runtime.GOOS == "windows" && strings.ToLower(filepath.Ext(binary)) != ".exe" {
+			return map[string]any{"ok": false, "error": "Windows engine executable must have an .exe extension"}
+		}
+		if runtime.GOOS != "windows" && st.Mode().Perm()&0o111 == 0 {
+			return map[string]any{"ok": false, "error": "engine file is not executable"}
+		}
+		if abs, err := filepath.Abs(binary); err == nil { binary = abs }
 	}
 	engines, err := core.SaveEngineChecked(a.dataDir, engine, map[string]any{"binary": binary})
 	if err != nil { return map[string]any{"ok": false, "error": err.Error()} }
