@@ -62,6 +62,7 @@ type Manager struct {
 	monWG      sync.WaitGroup
 	opWG       sync.WaitGroup
 	closing    bool
+	deleting   bool
 }
 
 const (
@@ -424,6 +425,29 @@ func (m *Manager) StopInstance(name string) {
 	m.stopInstance(name)
 }
 
+func (m *Manager) BeginDeleteServer(name string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.busy || m.deleting || m.closing { return false }
+	m.deleting = true
+	m.stopInstance(name)
+	return true
+}
+
+func (m *Manager) BeginDeleteAll() {
+	m.mu.Lock()
+	m.deleting = true
+	m.mu.Unlock()
+	m.StopAll()
+	m.opWG.Wait()
+}
+
+func (m *Manager) EndDelete() {
+	m.mu.Lock()
+	m.deleting = false
+	m.mu.Unlock()
+}
+
 // stopRunLocked stops the connected instances and the balancer. The caller holds m.mu.
 func (m *Manager) stopRunLocked() {
 	for n, i := range m.instances {
@@ -485,9 +509,9 @@ func (m *Manager) finishOp(mode string) {
 // StartTest runs the smart test over all servers (or only the named ones).
 func (m *Manager) StartTest(only []string) (bool, string) {
 	m.mu.Lock()
-	if m.closing {
+	if m.closing || m.deleting {
 		m.mu.Unlock()
-		return false, "manager is shutting down"
+		return false, "manager is shutting down or deleting profiles"
 	}
 	if m.busy {
 		m.mu.Unlock()
@@ -797,8 +821,8 @@ func (m *Manager) sharedResolvers() string {
 func (m *Manager) Connect(mode string, count int) (bool, string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.closing {
-		return false, "manager is shutting down"
+	if m.closing || m.deleting {
+		return false, "manager is shutting down or deleting profiles"
 	}
 	if m.busy {
 		return false, ErrBusy.Error()
