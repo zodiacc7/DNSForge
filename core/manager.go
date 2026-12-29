@@ -294,6 +294,9 @@ func (m *Manager) launchUnlocked(sv *Server, inst *Instance) (*launchedProcess, 
 		return nil, "write runtime config: " + err.Error()
 	}
 	res := sv.ResolversFile
+	if sv.ResolverSet != "" && !fileExists(res) {
+		return nil, "selected resolver set is missing: " + sv.ResolverSet
+	}
 	if res == "" {
 		if shared := filepath.Join(m.Data, "..", "resolvers.txt"); fileExists(shared) { res = shared
 		} else if shared := filepath.Join(filepath.Dir(m.Profiles), "resolvers.txt"); fileExists(shared) { res = shared }
