@@ -216,3 +216,22 @@ func TestClearSavedSOCKSCredentials(t *testing.T) {
 		t.Fatalf("credentials were not cleared: %#v", settings)
 	}
 }
+
+func TestTOMLPatchReplacesMultilineArrayAndPreservesFollowingKeys(t *testing.T) {
+	source := "ARRAY = [\n  \"old-one\",\n  \"old-two\" # end comment\n]\nAFTER = 7\n"
+	patched, err := TOMLPatchChecked(source, map[string]any{"ARRAY": []string{"new"}})
+	if err != nil { t.Fatal(err) }
+	values, err := TOMLParseChecked(patched)
+	if err != nil { t.Fatal(err) }
+	if got, ok := values["ARRAY"].([]string); !ok || len(got) != 1 || got[0] != "new" {
+		t.Fatalf("patched array = %#v; source=%s", values["ARRAY"], patched)
+	}
+	if values["AFTER"] != int64(7) { t.Fatalf("following key was lost: %#v", values["AFTER"]) }
+	if !strings.Contains(patched, "# end comment") { t.Fatal("closing-line comment was not preserved") }
+}
+
+func TestTOMLPatchCheckedRejectsInvalidInput(t *testing.T) {
+	if _, err := TOMLPatchChecked("BROKEN = [\n", map[string]any{"GOOD": true}); err == nil {
+		t.Fatal("invalid source TOML was accepted")
+	}
+}
