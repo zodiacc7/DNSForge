@@ -110,6 +110,10 @@
       <section class="card" id="logs-panel">
         <div class="section-head"><div><h2 data-i="logs"></h2><p data-i="logsHint">گزارش اجرای موتور انتخاب‌شده</p></div><span class="section-icon">≡</span></div>
         <div class="row"><select id="log-server"></select><button id="btn-log" data-i="show"></button><button id="btn-log-all" data-i="showAll"></button></div>
+        <div class="row log-tools">
+          <input id="log-filter" type="search" data-placeholder-i="filterLogs" placeholder="جستجوی لاگ">
+          <label class="inline-check"><input id="log-auto-refresh" type="checkbox"><span data-i="autoRefreshLogs">به‌روزرسانی خودکار</span></label>
+        </div>
         <pre id="log-out"></pre>
       </section>
       <section class="card" id="network-panel">
