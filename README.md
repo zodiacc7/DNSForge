@@ -43,7 +43,7 @@ The portable data directory is created beside DNSForge.exe:
 - **DNSForge_Data/profiles/** — server profiles and their private resolver files.
 - Runtime logs are kept under each profile's run/ directory.
 
-Configuration and credential files are written with private file permissions where the operating system supports them. The frontend does not receive the stored SOCKS password; leaving its password field blank preserves the saved value. LAN binding is rejected unless both SOCKS5 username and password are configured.
+Configuration and credential files are written with private file permissions where the operating system supports them. On Windows, the SOCKS password is protected with the current user's DPAPI; on other platforms it is stored in the private settings file. The frontend does not receive the stored SOCKS password; leaving its password field blank preserves the saved value. LAN binding is rejected unless both SOCKS5 username and password are configured.
 
 The bundled engines are built from pinned upstream commits in engines/lock.json. The build verifies the vendored source manifest and the pinned Soar module version. Engine executables are embedded in the desktop app and extracted to a versioned cache after their SHA-256 is checked.
 
