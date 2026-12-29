@@ -28,8 +28,8 @@ func (a *App) startup(ctx context.Context) {
 	base := userDataDir()
 	a.dataDir = filepath.Join(base, "data")
 	a.profilesDir = filepath.Join(base, "profiles")
-	_ = os.MkdirAll(a.dataDir, 0o755)
-	_ = os.MkdirAll(a.profilesDir, 0o755)
+	if err := os.MkdirAll(a.dataDir, 0o700); err != nil { panic(err) }
+	if err := os.MkdirAll(a.profilesDir, 0o700); err != nil { panic(err) }
 	a.mgr = core.NewManager(a.profilesDir, a.dataDir)
 }
 
@@ -172,7 +172,8 @@ func (a *App) SaveEngineBinary(engine, binary string) map[string]any {
 		if err != nil { return map[string]any{"ok": false, "error": err.Error()} }
 		if !st.Mode().IsRegular() { return map[string]any{"ok": false, "error": "engine path must be a regular file"} }
 	}
-	engines := core.SaveEngine(a.dataDir, engine, map[string]any{"binary": binary})
+	engines, err := core.SaveEngineChecked(a.dataDir, engine, map[string]any{"binary": binary})
+	if err != nil { return map[string]any{"ok": false, "error": err.Error()} }
 	return map[string]any{"ok": true, "engines": engines}
 }
 
