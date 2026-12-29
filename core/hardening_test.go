@@ -145,3 +145,43 @@ func TestNewManagerRestoresLastTestTimestamp(t *testing.T) {
 		t.Fatalf("last test timestamp = %v, want %v", m.State().LastTest, stamp)
 	}
 }
+
+func TestStopAllWaitsForOperationsAndBlocksNewStarts(t *testing.T) {
+	root := t.TempDir()
+	m := NewManager(filepath.Join(root, "profiles"), filepath.Join(root, "data"))
+	m.mu.Lock()
+	m.busy = true
+	m.mode = "testing"
+	m.cancel = make(chan struct{})
+	m.mu.Unlock()
+	m.opWG.Add(1)
+	go func() {
+		time.Sleep(70 * time.Millisecond)
+		m.opWG.Done()
+	}()
+	start := time.Now()
+	done := make(chan struct{})
+	go func() {
+		m.StopAll()
+		close(done)
+	}()
+	deadline := time.Now().Add(time.Second)
+	for {
+		m.mu.Lock()
+		stopping := m.stopping
+		m.mu.Unlock()
+		if stopping { break }
+		if time.Now().After(deadline) { t.Fatal("StopAll did not enter stopping state") }
+		time.Sleep(time.Millisecond)
+	}
+	if ok, _ := m.StartTest(nil); ok {
+		t.Fatal("new Smart Test started while StopAll was draining")
+	}
+	<-done
+	if time.Since(start) < 60*time.Millisecond {
+		t.Fatal("StopAll returned before the active operation finished")
+	}
+	if state := m.State(); state.Busy || state.Mode != "idle" {
+		t.Fatalf("state after StopAll = busy:%v mode:%s", state.Busy, state.Mode)
+	}
+}
