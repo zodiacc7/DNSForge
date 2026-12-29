@@ -255,7 +255,10 @@ func (m *Manager) launch(sv *Server, inst *Instance) bool {
 		}
 	}
 	runCfg := filepath.Join(runDir, "client_config.toml")
-	_ = os.WriteFile(runCfg, []byte(TOMLPatch(string(cfgRaw), overrides)), 0o644)
+	if err := atomicWriteFile(runCfg, []byte(TOMLPatch(string(cfgRaw), overrides)), 0o600); err != nil {
+		inst.LastError = "write runtime config: " + err.Error()
+		return false
+	}
 
 	res := sv.ResolversFile
 	if res == "" {
@@ -294,11 +297,20 @@ func (m *Manager) launch(sv *Server, inst *Instance) bool {
 			}
 		}
 	}
+	clientLogPath := filepath.Join(runDir, "client.log")
+	rotateLog(clientLogPath, 5<<20, 3)
+	clientLog, err := os.OpenFile(clientLogPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		inst.LastError = "open client log: " + err.Error()
+		return false
+	}
+	_ = clientLog.Close()
 	logPath := filepath.Join(runDir, "launcher.log")
 	rotateLog(logPath, 5<<20, 3)
 	logFile, err := os.OpenFile(logPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
 	if err != nil {
-		logFile = nil
+		inst.LastError = "open launcher log: " + err.Error()
+		return false
 	}
 	cmd := exec.Command(bin, args...)
 	configureChildProcess(cmd)
