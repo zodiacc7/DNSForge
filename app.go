@@ -265,6 +265,9 @@ func (a *App) SaveResolverSet(name, text string) Result {
 func (a *App) DeleteResolverSet(name string) Result {
 	name = core.SafeName(name)
 	if name == "" { return res(false, "invalid resolver set name") }
+	for _, server := range core.ListServers(a.profilesDir, a.dataDir) {
+		if server.ResolverSet == name { return res(false, "resolver set is assigned to server: "+server.Name) }
+	}
 	path := filepath.Join(a.dataDir, "resolver-sets", name+".txt")
 	if err := os.Remove(path); err != nil { return res(false, err.Error()) }
 	return res(true, "resolver set deleted")
