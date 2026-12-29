@@ -256,7 +256,7 @@ func (a *App) SaveResolverSet(name, text string) Result {
 	if name == "" { return res(false, "invalid resolver set name") }
 	dir := filepath.Join(a.dataDir, "resolver-sets")
 	if err := os.MkdirAll(dir, 0o700); err != nil { return res(false, err.Error()) }
-	if err := core.AtomicWriteFile(filepath.Join(dir, name+".txt"), []byte(strings.TrimSpace(text)+"\n"), 0o600); err != nil {
+	if err := core.WriteFileAtomic(filepath.Join(dir, name+".txt"), []byte(strings.TrimSpace(text)+"\n"), 0o600); err != nil {
 		return res(false, err.Error())
 	}
 	return res(true, "resolver set saved")
@@ -280,7 +280,7 @@ func (a *App) SaveResolvers(text string) Result {
 	if a.profilesDir == "" { return res(false, "not ready") }
 	path := filepath.Join(filepath.Dir(a.profilesDir), "resolvers.txt")
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil { return res(false, err.Error()) }
-	if err := core.AtomicWriteFile(path, []byte(text), 0o600); err != nil { return res(false, err.Error()) }
+	if err := core.WriteFileAtomic(path, []byte(text), 0o600); err != nil { return res(false, err.Error()) }
 	return res(true, "resolvers saved")
 }
 
