@@ -2,9 +2,11 @@ package core
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"unicode/utf8"
 )
 
 // Engine describes how to launch one tunnel client family. Binary paths are
@@ -229,8 +231,17 @@ func SafeName(name string) string {
 			return ""
 		}
 	}
-	if name == "" || len(name) > 48 {
+	if name == "" || utf8.RuneCountInString(name) > 48 {
 		return ""
+	}
+	reserved := strings.ToUpper(strings.SplitN(name, ".", 2)[0])
+	if reserved == "CON" || reserved == "PRN" || reserved == "AUX" || reserved == "NUL" {
+		return ""
+	}
+	for i := 1; i <= 9; i++ {
+		if reserved == fmt.Sprintf("COM%d", i) || reserved == fmt.Sprintf("LPT%d", i) {
+			return ""
+		}
 	}
 	return name
 }
