@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"runtime"
 	"io"
 	"os"
 	"path/filepath"
@@ -10,6 +11,7 @@ import (
 	"sort"
 
 	"dnsforge/core"
+	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // App is the Wails binding layer: thin methods over core.Manager.
@@ -175,6 +177,19 @@ func (a *App) GetServerDetail(name string) map[string]any {
 		"resolvers_text": resText,
 		"resolver_set": sv.ResolverSet,
 	}
+}
+
+func (a *App) SelectEngineBinary(engine string) map[string]any {
+	if _, ok := core.LoadEngines(a.dataDir)[engine]; !ok { return map[string]any{"ok": false, "error": "unknown engine"} }
+	pattern := "*"
+	if runtime.GOOS == "windows" { pattern = "*.exe" }
+	path, err := wailsruntime.OpenFileDialog(a.ctx, wailsruntime.OpenDialogOptions{
+		Title: "Select " + engine + " executable",
+		Filters: []wailsruntime.FileFilter{{DisplayName: "Executable", Pattern: pattern}},
+	})
+	if err != nil { return map[string]any{"ok": false, "error": err.Error()} }
+	if path == "" { return map[string]any{"ok": false, "cancelled": true} }
+	return a.SaveEngineBinary(engine, path)
 }
 
 func (a *App) SaveEngineBinary(engine, binary string) map[string]any {
