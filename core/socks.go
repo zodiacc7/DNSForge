@@ -148,24 +148,24 @@ func atoi(s string) int {
 
 // ProbeViaSocks = Dial + Probe. ok, latency-ms.
 func ProbeViaSocks(port int, host, path string, timeout time.Duration) (bool, float64) {
+	deadline := time.Now().Add(timeout)
 	conn, err := DialSOCKS5("127.0.0.1", port, host, 80, timeout, "", "")
-	if err != nil {
-		return false, 0
-	}
+	if err != nil { return false, 0 }
 	defer conn.Close()
-	status, ms, err := ProbeHTTP(conn, host, path, timeout)
+	remaining := time.Until(deadline)
+	if remaining <= 0 { return false, float64(timeout.Microseconds())/1000 }
+	status, ms, err := ProbeHTTP(conn, host, path, remaining)
 	return err == nil && (status == 200 || status == 204), ms
 }
 
 // DownloadViaSocks fetches up to maxBytes through the tunnel. ok, bytes, seconds.
 func DownloadViaSocks(port int, host, path string, maxBytes int, timeout time.Duration) (bool, int64, float64) {
+	deadline := time.Now().Add(timeout)
 	conn, err := DialSOCKS5("127.0.0.1", port, host, 80, timeout, "", "")
-	if err != nil {
-		return false, 0, 0
-	}
+	if err != nil { return false, 0, 0 }
 	defer conn.Close()
 	start := time.Now()
-	if err := conn.SetDeadline(time.Now().Add(timeout)); err != nil { return false, 0, 0 }
+	if err := conn.SetDeadline(deadline); err != nil { return false, 0, 0 }
 	req := fmt.Sprintf("GET %s HTTP/1.1\r\nHost: %s\r\nUser-Agent: dnsforge-probe/1\r\nConnection: close\r\n\r\n", path, host)
 	if err = writeFull(conn, []byte(req)); err != nil {
 		return false, 0, 0
