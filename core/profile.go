@@ -130,18 +130,33 @@ func hasConcreteResolverText(text string) bool {
 	return false
 }
 
-func hasTemplateSoarResolvers(dataDir string) bool {
-	tpl, err := GetTemplate(dataDir, "soar")
-	if err != nil {
-		return false
-	}
-	values, _ := TOMLParse(tpl)["RESOLVERS"].([]string)
-	for _, value := range values {
-		if strings.TrimSpace(value) != "" && !strings.Contains(value, "/") {
-			return true
-		}
+func hasConcreteResolverValue(value any) bool {
+	switch v := value.(type) {
+	case string:
+		return hasConcreteResolverText(v)
+	case []string:
+		for _, item := range v { if hasConcreteResolverText(item) { return true } }
+	case []any:
+		for _, item := range v { if hasConcreteResolverValue(item) { return true } }
+	case map[string]any:
+		return hasTemplateResolverField(v)
 	}
 	return false
+}
+
+func hasTemplateResolverField(values map[string]any) bool {
+	for key, value := range values {
+		if strings.EqualFold(key, "RESOLVERS") && hasConcreteResolverValue(value) { return true }
+		if nested, ok := value.(map[string]any); ok && hasTemplateResolverField(nested) { return true }
+	}
+	return false
+}
+
+func hasTemplateSoarResolvers(dataDir string) bool {
+	tpl, err := GetTemplate(dataDir, "soar")
+	if err != nil { return false }
+	values, err := TOMLParseChecked(tpl)
+	return err == nil && hasTemplateResolverField(values)
 }
 
 func hasSoarResolverSource(profilesDir, dataDir, candidateText, existingPath string) bool {
