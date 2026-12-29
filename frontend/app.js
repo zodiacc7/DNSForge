@@ -233,7 +233,7 @@ function render(){
   } else $("open-proxy-warning").style.display="none";
 
   const res = S.results || {};
-  const tableSig = JSON.stringify({servers:S.servers||[],results:res,instances:(S.instances||[]).filter(i=>i.mode==="run")});
+  const tableSig = JSON.stringify({servers:S.servers||[],results:res,instances:(S.instances||[]).filter(i=>i.mode==="run"),lang});
   if (tableSig !== serverTableSig) {
   const tb = $("tbody"); tb.innerHTML="";
   (S.servers||[]).forEach(sv=>{
@@ -273,7 +273,7 @@ function render(){
   const enames = Object.keys(S.engines||{});
   const sel = $("sv-engine");
   if (sel.options.length !== enames.length){
-    sel.innerHTML = enames.map(n=>`<option value="${n}">${S.engines[n].label||n}</option>`).join("");
+    sel.innerHTML = enames.map(n=>`<option value="${esc(n)}">${esc(S.engines[n].label||n)}</option>`).join("");
   }
   syncEngineForm();
   const logSig = JSON.stringify((S.servers||[]).map(s=>s.name));
