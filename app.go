@@ -133,8 +133,7 @@ func (a *App) DeleteServer(name string) Result {
 	return res(ok, msg)
 }
 
-// GetServerDetail returns raw config fields for the edit form (key included —
-// it never leaves the machine).
+// GetServerDetail returns editable profile fields without exposing the stored key.
 func (a *App) DeleteAllServers() Result {
 	if a.mgr == nil { return res(false, a.startupErr) }
 	a.mgr.BeginDeleteAll()
@@ -156,18 +155,21 @@ func (a *App) GetServerDetail(name string) map[string]any {
 	if sv == nil {
 		return map[string]any{"error": "no such server"}
 	}
-	raw, _ := os.ReadFile(sv.ConfigPath)
+	raw, err := os.ReadFile(sv.ConfigPath)
+	if err != nil { return map[string]any{"error": err.Error()} }
 	cfg := core.TOMLParse(string(raw))
 	meta := map[string]any{}
 	if b, err := os.ReadFile(filepath.Join(sv.Dir, "server.json")); err == nil {
-		_ = jsonUnmarshal(b, &meta)
+		if err := jsonUnmarshal(b, &meta); err != nil { return map[string]any{"error": err.Error()} }
+	} else if !os.IsNotExist(err) {
+		return map[string]any{"error": err.Error()}
 	}
 	extra, _ := meta["extra_overrides"].(map[string]any)
 	resText := ""
 	if sv.ResolversFile != "" {
-		if b, err := os.ReadFile(sv.ResolversFile); err == nil {
-			resText = string(b)
-		}
+		b, err := os.ReadFile(sv.ResolversFile)
+		if err != nil { return map[string]any{"error": err.Error()} }
+		resText = string(b)
 	}
 	return map[string]any{
 		"name": name, "engine": sv.Engine,
