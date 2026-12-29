@@ -30,6 +30,8 @@ Line-by-line review of the resolver-set branch (`feat/dnsforge-workspace-resolve
 
 ### Changed
 
+- Interface redesign: new colour system (dark and light), cleaner navigation, status tiles,
+  tables, forms and dialogs, and a top navigation bar on small screens. No behaviour changes.
 - CI checks `gofmt` for the project's Go files and syntax-checks `frontend/app.js`.
 
 ## [0.4.0] - 2026-12-27
