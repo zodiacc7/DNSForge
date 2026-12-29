@@ -28,6 +28,7 @@ type Server struct {
 	ResolversCount   int      `json:"resolvers_count"`
 	ResolversFile    string   `json:"-"`
 	ResolverSet      string   `json:"resolver_set"`
+	ResolverSetMissing bool   `json:"resolver_set_missing,omitempty"`
 	InsecureOpen     bool     `json:"insecure_open_proxy"`
 }
 
