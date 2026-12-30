@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"sync"
+	"time"
 )
 
 var settingsMu sync.Mutex
@@ -55,15 +56,16 @@ func atomicWriteFile(path string, data []byte, mode os.FileMode) error {
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	if err := os.Rename(tmpName, path); err != nil {
-		if removeErr := os.Remove(path); removeErr != nil && !os.IsNotExist(removeErr) {
-			return err
+	// os.Rename replaces an existing file on Windows too (MoveFileEx). Never delete the
+	// original first: if the rename keeps failing, the previous file must stay in place.
+	var renameErr error
+	for attempt := 0; attempt < 3; attempt++ {
+		if renameErr = os.Rename(tmpName, path); renameErr == nil {
+			return nil
 		}
-		if retryErr := os.Rename(tmpName, path); retryErr != nil {
-			return retryErr
-		}
+		time.Sleep(time.Duration(attempt+1) * 50 * time.Millisecond)
 	}
-	return nil
+	return renameErr
 }
 
 func WriteFileAtomic(path string, data []byte, mode os.FileMode) error {

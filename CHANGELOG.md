@@ -8,8 +8,27 @@ and this project uses [Semantic Versioning](https://semver.org/).
 
 Line-by-line review of the resolver-set branch (`feat/dnsforge-workspace-resolver-sets`).
 
+### Removed
+
+- The "delete all servers" action, end to end: the backend method, the balancing manager's
+  delete-all path, the JavaScript bridge and its preview stub. Deleting selected servers is
+  unchanged.
+
 ### Fixed
 
+- Engine ports are no longer allocated on the balancer's port. An engine could take the port
+  the balancer was about to bind, so the balancer failed to start.
+- Testing a single server no longer erases the stored results of the other servers, in memory
+  and in `results.json`. Results of deleted servers are dropped.
+- The import of a method named `None` (in share links and plain lines) was read as XOR. Method
+  names (`None`, `XOR`, `ChaCha20`, `AES-…-GCM`) and numbers 0–5 are now parsed the same way
+  everywhere; any other value is rejected instead of being replaced by a default.
+- Saving a server update writes its config, resolver file and metadata as one group. If a
+  step fails, the files already written are restored.
+- Atomic file writes no longer delete the original file before a failed replace.
+- The resolver dropdown returns to the stored value when a save fails, and a profile whose
+  resolver set no longer exists shows that as an explicit option.
+- The Resolver column is no longer hidden on narrow windows; the table scrolls sideways.
 - Tag builds and `release_tag` dispatches: the version was never parsed (the workflow
   escaped `${TAG#v}`), so those builds failed at version validation.
 - The single-instance guard existed but was never called. A second copy of DNSForge now
@@ -31,8 +50,12 @@ Line-by-line review of the resolver-set branch (`feat/dnsforge-workspace-resolve
 ### Changed
 
 - Interface redesign: new colour system (dark and light), cleaner navigation, status tiles,
-  tables, forms and dialogs, and a top navigation bar on small screens. No behaviour changes.
+  tables, forms and dialogs, and a top navigation bar on small screens. Behaviour changes
+  are listed under Fixed and Removed above.
 - CI checks `gofmt` for the project's Go files and syntax-checks `frontend/app.js`.
+- The Windows release publishes only the inner ZIP, not the bare EXE or the SHA-256 file.
+- The Windows test step is blocking again (it had been made non-blocking while a port
+  collision was being investigated).
 
 ## [0.4.0] - 2026-12-27
 

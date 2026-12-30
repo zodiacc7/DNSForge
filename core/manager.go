@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"sync"
@@ -412,11 +413,17 @@ func (m *Manager) launchUnlocked(sv *Server, inst *Instance) (*launchedProcess, 
 	return process, ""
 }
 
-func findFreeLocalPort(start, attempts int) (int, error) {
+// findFreeLocalPortExcept is findFreeLocalPort that never returns a port listed in skip.
+// Engine ports are allocated from port_base; the balancer port must be excluded so an
+// engine can never take the port the balancer is about to bind.
+func findFreeLocalPortExcept(start, attempts int, skip ...int) (int, error) {
 	if attempts < 1 {
 		attempts = 1
 	}
 	for port, checked := start, 0; port <= 65535 && checked < attempts; port, checked = port+1, checked+1 {
+		if slices.Contains(skip, port) {
+			continue
+		}
 		if err := ensureLocalPortAvailable(port); err == nil {
 			return port, nil
 		}
@@ -576,14 +583,6 @@ func (m *Manager) BeginDeleteServer(name string) bool {
 	return true
 }
 
-func (m *Manager) BeginDeleteAll() {
-	m.mu.Lock()
-	m.deleting = true
-	m.mu.Unlock()
-	m.StopAll()
-	m.opWG.Wait()
-}
-
 func (m *Manager) EndDelete() {
 	m.mu.Lock()
 	m.deleting = false
@@ -688,6 +687,22 @@ func (m *Manager) StartTest(only []string) (bool, string) {
 		m.runFunnel(only, cancel)
 	}()
 	return true, "started"
+}
+
+// mergeTestResults returns the stored results with the freshly tested ones applied.
+// Servers that were not tested in this run keep their previous result; results for
+// servers that no longer exist (known[name] == false) are dropped.
+func mergeTestResults(prev, fresh map[string]map[string]any, known map[string]bool) map[string]map[string]any {
+	out := map[string]map[string]any{}
+	for name, r := range prev {
+		if known[name] {
+			out[name] = r
+		}
+	}
+	for name, r := range fresh {
+		out[name] = r
+	}
+	return out
 }
 
 func (m *Manager) runFunnel(only []string, cancel chan struct{}) {
@@ -805,6 +820,7 @@ func (m *Manager) runFunnel(only []string, cancel chan struct{}) {
 	}
 	waitFor := time.Duration(toInt(s["test_instance_wait_s"], float64(75))) * time.Second
 	nextPort := int(toInt(s["port_base"], float64(18100))) + 500
+	reservedBalancerPort := int(toInt(s["balancer_port"], float64(1080)))
 
 	for _, sv := range servers {
 		if isClosed(cancel) {
@@ -830,7 +846,7 @@ func (m *Manager) runFunnel(only []string, cancel chan struct{}) {
 				m.mu.Unlock()
 				return
 			}
-			port, portErr := findFreeLocalPort(nextPort, 256)
+			port, portErr := findFreeLocalPortExcept(nextPort, 256, reservedBalancerPort)
 			if portErr != nil {
 				m.mu.Unlock()
 				resMu.Lock()
@@ -978,11 +994,16 @@ func (m *Manager) runFunnel(only []string, cancel chan struct{}) {
 	for _, result := range results {
 		result["tested_at"] = testedAt
 	}
+	known := map[string]bool{}
+	for _, sv := range ListServers(m.Profiles, m.Data) {
+		known[sv.Name] = true
+	}
 	m.mu.Lock()
-	m.results = results
+	merged := mergeTestResults(m.results, results, known)
+	m.results = merged
 	m.lastTest = testedAt
 	m.mu.Unlock()
-	saveErr := SaveResultsChecked(m.Data, results)
+	saveErr := SaveResultsChecked(m.Data, merged)
 	summary := fmt.Sprintf("done — %d/%d servers alive", len(ranked), len(servers))
 	if saveErr != nil {
 		summary += " — results save failed: " + saveErr.Error()
@@ -1100,6 +1121,7 @@ func (m *Manager) runConnect(mode string, count int, all []Server, cancel chan s
 	}
 
 	nextPort := int(toInt(s["port_base"], float64(18100)))
+	reservedBalancerPort := int(toInt(s["balancer_port"], float64(1080)))
 	attempted := map[string]bool{}
 	startOne := func(sv Server) (*Instance, bool) {
 		inst := &Instance{Name: sv.Name, Mode: "run", Status: "starting", startedAt: time.Now()}
@@ -1108,7 +1130,7 @@ func (m *Manager) runConnect(mode string, count int, all []Server, cancel chan s
 			m.mu.Unlock()
 			return nil, false
 		}
-		port, portErr := findFreeLocalPort(nextPort, 256)
+		port, portErr := findFreeLocalPortExcept(nextPort, 256, reservedBalancerPort)
 		if portErr != nil {
 			inst.LastError = portErr.Error()
 			inst.Status = "failed"

@@ -85,7 +85,6 @@ const bridge = App ? {
   getResolverSets: () => App.GetResolverSets(),
   saveResolverSet: (n,s) => App.SaveResolverSet(n,s),
   deleteResolverSet: n => App.DeleteResolverSet(n),
-  deleteAllServers: () => App.DeleteAllServers(),
   getAllLogs: () => App.GetAllLogs(),
 } : null;
 
@@ -143,7 +142,6 @@ const api = bridge ? bridge : {
   async getResolverSets(){ return []; },
   async saveResolverSet(){ return {ok:true,msg:"(preview)"}; },
   async deleteResolverSet(){ return {ok:true,msg:"(preview)"}; },
-  async deleteAllServers(){ return {ok:true,msg:"(preview)"}; },
   async getAllLogs(){ return "(preview)"; },
 };
 
@@ -322,15 +320,29 @@ function buildRow(sv){
     <td class="c-profile"></td>
     <td class="c-domain"></td>
     <td class="c-res"><select class="server-resolver" data-resolver="${esc(sv.name)}" aria-label="${esc(t("resolverSet"))}" title="${esc(t("resolverSet"))}">
-      <option value="">Default</option>${resolverSets.map(x=>`<option value="${esc(x.name)}"${sv.resolver_set===x.name?" selected":""}>${esc(x.name)}</option>`).join("")}
+      <option value="">Default</option>${resolverOptionsHtml(sv)}
     </select><div class="mut small res-meta c-resmeta"></div></td>
     <td class="c-state"></td>
     <td class="col-actions"><div class="row-actions"><button class="small" data-test="${esc(sv.name)}">${esc(t("testOne"))}</button><button class="small red" data-del="${esc(sv.name)}">${esc(t("deleteButton"))}</button></div></td>`;
   return tr;
 }
 
+// Options for a row's resolver dropdown. A profile pointing at a set that no longer exists
+// gets its own, clearly marked option, so the dropdown never shows a value that is not real.
+function resolverOptionsHtml(sv){
+  const current = sv.resolver_set || "";
+  const known = resolverSets.some(x=>x.name===current);
+  const missing = current && !known
+    ? `<option value="${esc(current)}" selected>${esc(t("missingResolverSet"))}: ${esc(current)}</option>` : "";
+  return missing + resolverSets.map(x=>`<option value="${esc(x.name)}"${current===x.name?" selected":""}>${esc(x.name)}</option>`).join("");
+}
+
 function updateRow(tr, sv){
   const v = serverView(sv);
+  // 5.1: keep the dropdown equal to the stored value, except while the user is using it.
+  const sel = tr.querySelector("select[data-resolver]");
+  const want = sv.resolver_set || "";
+  if (sel && document.activeElement !== sel && sel.value !== want && [...sel.options].some(o=>o.value===want)) sel.value = want;
   const domains = (sv.domains||[]).join(", ");
   const profile = `<span class="profile"><b title="${esc(sv.name)}">${esc(sv.name)}</b><span class="badge b-mut plain">${esc(sv.engine_label||sv.engine)}</span>${v.running?`<span class="badge b-ok">${esc(t("active"))}</span>`:""}${v.testing?`<span class="badge b-info">${esc(t("testingNow"))}</span>`:""}${sv.has_key?"":`<span class="badge b-bad">${esc(t("noKey"))}</span>`}</span>`;
   setHtml(tr.querySelector(".c-profile"), profile);
@@ -821,8 +833,12 @@ document.addEventListener("change", async e=>{
   if (!el?.matches?.("select[data-resolver]")) return;
   const name = el.dataset.resolver, value = el.value;
   const r = await apiCall("setServerResolver", name, value);
-  if (!r?.ok) toast(r?.msg || r?.error || t("saveFailed"));
-  else toast(t("saved"));
+  if (!r?.ok) {
+    // Revert to the stored value; the failed choice must not stay on screen.
+    const stored = (S?.servers || []).find(sv => sv.name === name);
+    el.value = stored?.resolver_set || "";
+    toast(r?.msg || r?.error || t("saveFailed"));
+  } else toast(t("saved"));
   refresh();
 });
 

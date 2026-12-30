@@ -111,10 +111,8 @@ jobs:
         shell: bash
         run: go vet ./core/ ./engines/bundle/
 
-      # Known flaky on windows-latest (TestEndToEndTestConnectStop); reported but not blocking the build.
-      - name: "Windows: tests (non-blocking)"
+      - name: "Windows: tests"
         shell: bash
-        continue-on-error: true
         run: go test -count=1 ./core/ ./engines/bundle/
 
       - name: Refresh engine sources at pinned upstream commits

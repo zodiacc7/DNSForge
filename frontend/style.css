@@ -554,9 +554,8 @@ label.has-err input, label.has-err textarea { border-color: var(--bad); }
   .content { padding: 20px 18px 24px; }
   .col-actions { width: 96px; }
 }
-@media (max-width: 900px) {
-  th:nth-child(4), td:nth-child(4) { display: none; }
-}
+/* Keep every column (including Resolver) reachable: the table scrolls sideways instead of hiding columns. */
+.table-wrap table { min-width: 760px; }
 @media (max-width: 760px) {
   html, body { height: auto; overflow: auto; }
   .app-shell { height: auto; }

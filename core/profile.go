@@ -288,7 +288,14 @@ func CreateServer(profilesDir, dataDir string, p map[string]any) (bool, string) 
 		return false, fmt.Sprintf("domain already exists: %s", dup)
 	}
 	key := strings.TrimSpace(toString2(p["key"], ""))
-	method := int(toInt(p["method"], float64(1)))
+	method := defaultMethod
+	if raw, ok := p["method"]; ok && raw != nil {
+		parsed, valid := parseMethod(raw)
+		if !valid {
+			return false, ErrInvalidMethod.Error()
+		}
+		method = parsed
+	}
 	if method != 0 && key == "" {
 		return false, ErrKeyRequired.Error()
 	}
@@ -398,6 +405,95 @@ func templateTopLevel(dataDir, engine string) (map[string]any, error) {
 
 // UpdateServer patches only the differing keys (manual edits are preserved).
 // Every check runs before the first write, so a rejected update changes nothing.
+// defaultMethod is the data-encryption method used when none is given (XOR).
+const defaultMethod = 1
+
+// methodNames are the names accepted for the data-encryption method (case-insensitive).
+var methodNames = map[string]int{
+	"none": 0, "xor": 1, "chacha20": 2, "aes-128-gcm": 3, "aes-192-gcm": 4, "aes-256-gcm": 5,
+}
+
+// validMethod reports whether n is a known data-encryption method (0 through 5).
+func validMethod(n int) bool { return n >= 0 && n <= 5 }
+
+// parseMethod accepts a method as a name ("None", "XOR", "AES-256-GCM"), a numeric
+// string ("1"), or a number, and returns the numeric method. Unknown names and
+// out-of-range numbers are rejected instead of being silently replaced by a default.
+func parseMethod(v any) (int, bool) {
+	switch t := v.(type) {
+	case string:
+		s := strings.ToLower(strings.TrimSpace(t))
+		if n, ok := methodNames[s]; ok {
+			return n, true
+		}
+		n, err := strconv.Atoi(s)
+		if err != nil || !validMethod(n) {
+			return 0, false
+		}
+		return n, true
+	case float64, int, int64, json.Number:
+		f := toInt(t, -1)
+		n := int(f)
+		if float64(n) != f || !validMethod(n) {
+			return 0, false
+		}
+		return n, true
+	}
+	return 0, false
+}
+
+// fileChange is one file to write (or remove) as part of a group.
+type fileChange struct {
+	path   string
+	data   []byte
+	remove bool
+}
+
+// applyFileChanges applies the changes in order. If one fails, the files already changed
+// are restored to their previous contents (or removed if they did not exist), so a failed
+// update never leaves the config, resolver file and metadata half-applied.
+func applyFileChanges(changes []fileChange) error {
+	type saved struct {
+		path    string
+		old     []byte
+		existed bool
+	}
+	var done []saved
+	rollback := func() {
+		for i := len(done) - 1; i >= 0; i-- {
+			d := done[i]
+			if d.existed {
+				_ = atomicWriteFile(d.path, d.old, 0o600)
+			} else {
+				_ = os.Remove(d.path)
+			}
+		}
+	}
+	for _, c := range changes {
+		old, err := os.ReadFile(c.path)
+		existed := err == nil
+		if err != nil && !os.IsNotExist(err) {
+			rollback()
+			return err
+		}
+		done = append(done, saved{path: c.path, old: old, existed: existed})
+		if c.remove {
+			if existed {
+				if err := os.Remove(c.path); err != nil {
+					rollback()
+					return err
+				}
+			}
+			continue
+		}
+		if err := atomicWriteFile(c.path, c.data, 0o600); err != nil {
+			rollback()
+			return err
+		}
+	}
+	return nil
+}
+
 func UpdateServer(profilesDir, dataDir string, p map[string]any) (bool, string) {
 	name := SafeName(toString2(p["name"], ""))
 	dir := filepath.Join(profilesDir, name)
@@ -468,7 +564,11 @@ func UpdateServer(profilesDir, dataDir string, p map[string]any) (bool, string) 
 		patch["ENCRYPTION_KEY"] = k
 	}
 	if m, ok := p["method"]; ok && m != nil {
-		patch["DATA_ENCRYPTION_METHOD"] = int(toInt(m, float64(1)))
+		parsed, valid := parseMethod(m)
+		if !valid {
+			return false, ErrInvalidMethod.Error()
+		}
+		patch["DATA_ENCRYPTION_METHOD"] = parsed
 	}
 
 	// overrides: the edit form always sends the full set, so keys that were
@@ -530,23 +630,18 @@ func UpdateServer(profilesDir, dataDir string, p map[string]any) (bool, string) 
 		return false, err.Error()
 	}
 
-	// Validation is done; write.
+	// Validation is done. Build every file first, then write them as one group.
+	var changes []fileChange
 	if patched != string(b) {
-		if err := atomicWriteFile(cfgPath, []byte(patched), 0o600); err != nil {
-			return false, err.Error()
-		}
+		changes = append(changes, fileChange{path: cfgPath, data: []byte(patched)})
 	}
 	if resolverText, ok := p["resolvers_text"]; ok {
 		rp := filepath.Join(dir, "client_resolvers.txt")
 		if s := strings.TrimSpace(toString2(resolverText, "")); s != "" {
-			if err := atomicWriteFile(rp, []byte(s+"\n"), 0o600); err != nil {
-				return false, err.Error()
-			}
+			changes = append(changes, fileChange{path: rp, data: []byte(s + "\n")})
 		} else if fileExists(rp) {
 			// empty text: fall back to the shared resolvers file
-			if err := os.Remove(rp); err != nil && !os.IsNotExist(err) {
-				return false, err.Error()
-			}
+			changes = append(changes, fileChange{path: rp, remove: true})
 		}
 	}
 	if hasOverrides {
@@ -569,7 +664,8 @@ func UpdateServer(profilesDir, dataDir string, p map[string]any) (bool, string) 
 	if err != nil {
 		return false, err.Error()
 	}
-	if err := atomicWriteFile(filepath.Join(dir, "server.json"), mb, 0o600); err != nil {
+	changes = append(changes, fileChange{path: filepath.Join(dir, "server.json"), data: mb})
+	if err := applyFileChanges(changes); err != nil {
 		return false, err.Error()
 	}
 	return true, "server updated"

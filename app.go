@@ -168,27 +168,6 @@ func (a *App) DeleteServer(name string) Result {
 	return res(ok, msg)
 }
 
-// DeleteAllServers removes every profile after stopping any running operation.
-func (a *App) DeleteAllServers() Result {
-	if a.mgr == nil {
-		return res(false, a.startupErr)
-	}
-	a.mgr.BeginDeleteAll()
-	defer a.mgr.EndDelete()
-	entries, err := os.ReadDir(a.profilesDir)
-	if err != nil && !os.IsNotExist(err) {
-		return res(false, err.Error())
-	}
-	for _, entry := range entries {
-		if entry.IsDir() {
-			if err := os.RemoveAll(filepath.Join(a.profilesDir, entry.Name())); err != nil {
-				return res(false, err.Error())
-			}
-		}
-	}
-	return res(true, "all servers deleted")
-}
-
 // GetServerDetail returns editable profile fields without exposing the stored key.
 func (a *App) GetServerDetail(name string) map[string]any {
 	sv := core.GetServer(a.profilesDir, a.dataDir, name)

@@ -8,7 +8,6 @@ import (
 	"net/url"
 	"path/filepath"
 	"regexp"
-	"strconv"
 	"strings"
 )
 
@@ -98,15 +97,7 @@ func parseCodingMethod(s string) (int, bool) {
 		v = strings.TrimSpace(v[i+1:])
 	}
 	v = strings.Trim(strings.TrimSpace(v), "\\\"' ,{}")
-	v = strings.ToLower(v)
-	switch v {
-	case "none", "0":
-		return 0, true
-	case "xor", "1":
-		return 1, true
-	}
-	n, err := strconv.Atoi(v)
-	return n, err == nil && n >= 0
+	return parseMethod(v)
 }
 
 type plainConfig struct {
@@ -273,7 +264,15 @@ func ImportShareLinks(profilesDir, dataDir, input, selectedEngine string) (bool,
 		if methodValue == nil {
 			methodValue = firstItem(server["method"])
 		}
-		method := int(toInt(methodValue, 1))
+		method := defaultMethod
+		if methodValue != nil {
+			parsed, valid := parseMethod(methodValue)
+			if !valid {
+				skipped++
+				continue
+			}
+			method = parsed
+		}
 		name := SafeName(firstValue(profile["name"]))
 		if name == "" {
 			name = SafeName(fmt.Sprintf("%s-%d", strings.ReplaceAll(domain, ".", "-"), i+1))

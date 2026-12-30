@@ -12,4 +12,5 @@ var (
 	ErrKeyRequired   = errors.New("encryption key required for encrypted method")
 	ErrBusy          = errors.New("another operation is running")
 	ErrBadOverrides  = errors.New("overrides must be a JSON object")
+	ErrInvalidMethod = errors.New("encryption method must be None, XOR, ChaCha20, AES-128-GCM, AES-192-GCM, AES-256-GCM or 0-5")
 )
