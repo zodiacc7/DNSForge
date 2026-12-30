@@ -10,9 +10,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Version to stamp into the binary (e.g. 0.4.0)"
+        description: "Version to stamp into the binary (e.g. 0.1.0)"
         required: false
-        default: "0.4.0"
+        default: "0.1.0"
       release_tag:
         description: "Build the exact existing tag and attach artifacts to its release"
         required: false
@@ -94,7 +94,7 @@ jobs:
           else
             V="$VERSION_INPUT"
           fi
-          if [ -z "$V" ]; then V="0.4.0"; fi
+          if [ -z "$V" ]; then V="0.1.0"; fi
           if [[ ! "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9.-]+)?$ ]]; then
             echo "Invalid version: $V" >&2
             exit 1
@@ -198,8 +198,19 @@ jobs:
             echo "No release tag was resolved" >&2
             exit 1
           fi
+          echo "Files to publish:"; ls -la dist
           if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             gh release create "$RELEASE_TAG" --title "DNSForge $VERSION" --notes "DNSForge $VERSION"
           fi
           # Only the inner ZIP is published (not the bare exe or the zip-in-zip artifact).
-          gh release upload "$RELEASE_TAG" dist/DNSForge-*-windows-amd64.zip --clobber
+          ok=0
+          for attempt in 1 2 3; do
+            if gh release upload "$RELEASE_TAG" dist/DNSForge-*-windows-amd64.zip --clobber > upload.log 2>&1; then ok=1; break; fi
+            echo "upload attempt $attempt failed"; sleep 10
+          done
+          if [ "$ok" != 1 ]; then
+            { echo "### Release upload failed"; echo '```'; cat upload.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            cat upload.log >&2
+            exit 1
+          fi
+          gh release view "$RELEASE_TAG" --json assets --jq '.assets[].name' >> "$GITHUB_STEP_SUMMARY"
