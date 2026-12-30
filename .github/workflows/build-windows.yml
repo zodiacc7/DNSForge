@@ -201,4 +201,5 @@ jobs:
           if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             gh release create "$RELEASE_TAG" --title "DNSForge $VERSION" --notes "DNSForge $VERSION"
           fi
-          gh release upload "$RELEASE_TAG" dist/*.zip dist/*.exe dist/SHA256SUMS-windows-amd64.txt --clobber
+          # Only the inner ZIP is published (not the bare exe or the zip-in-zip artifact).
+          gh release upload "$RELEASE_TAG" dist/DNSForge-*-windows-amd64.zip --clobber
