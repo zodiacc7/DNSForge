@@ -15,8 +15,7 @@
     <div class="nav-caption" data-i="workspace">فضای کاری</div>
     <nav>
       <a class="nav-link active" href="#overview"><span class="nav-icon">⌂</span><span data-i="dashboard">داشبورد</span></a>
-      <a class="nav-link" href="#servers-panel"><span class="nav-icon">▤</span><span data-i="servers"></span></a>
-      <a class="nav-link" href="#import-panel"><span class="nav-icon">⇧</span><span data-i="importTitle"></span></a>
+      <a class="nav-link" href="#servers-panel"><span class="nav-icon">▤</span><span data-i="servers">کانفیگ‌ها</span></a>
       <a class="nav-link" href="#resolver-panel"><span class="nav-icon">◈</span><span data-i="resolvers"></span></a>
       <a class="nav-link" href="#engines-panel"><span class="nav-icon">⚙</span><span data-i="engines"></span></a>
       <a class="nav-link" href="#logs-panel"><span class="nav-icon">≡</span><span data-i="logs"></span></a>
@@ -33,7 +32,7 @@
 
     <div class="content">
       <header class="page-head" id="overview">
-        <div><div class="eyebrow">DNSFORGE CONTROL CENTER</div><h1 data-i="pageTitle">داشبورد شبکه</h1><p data-i="pageSubtitle">مدیریت تونل‌ها، سرورها و وضعیت اتصال</p></div>
+        <div><div class="eyebrow">DNSFORGE CONTROL CENTER</div><h1 data-i="pageTitle">داشبورد شبکه</h1><p data-i="pageSubtitle">مدیریت تونل‌ها، کانفیگ‌ها و وضعیت اتصال</p></div>
         <div class="btns">
           <button class="primary" id="btn-test"><span>⌁</span> <span data-i="test"></span></button>
           <button class="green" id="btn-best"><span>⚡</span> <span data-i="best"></span></button>
@@ -44,28 +43,46 @@
       </header>
 
       <section class="card status-card" id="status-panel">
-        <div class="section-head"><div><h2 data-i="status"></h2><p data-i="statusHint">نمای کلی عملکرد و اتصال فعلی</p></div><span class="live-label"><i></i><span data-i="live">LIVE</span></span></div>
-        <div class="grid">
-          <div class="stat"><div class="stat-top"><span class="stat-icon blue">◉</span><span class="t" data-i="mode"></span></div><div class="v" id="st-mode">—</div><div class="stat-foot" data-i="currentMode">حالت عملیاتی</div></div>
-          <div class="stat"><div class="stat-top"><span class="stat-icon cyan">⇄</span><span class="t" data-i="balancer"></span></div><div class="v" id="st-bal">—</div><div class="stat-foot" data-i="proxyEndpoint">نقطه اتصال پروکسی</div></div>
-          <div class="stat"><div class="stat-top"><span class="stat-icon green-icon">▣</span><span class="t" data-i="instances"></span></div><div class="v" id="st-inst">0</div><div class="stat-foot" data-i="activeTunnels">تونل فعال</div></div>
-          <div class="stat"><div class="stat-top"><span class="stat-icon amber">◷</span><span class="t" data-i="lasttest"></span></div><div class="v" id="st-last">—</div><div class="stat-foot" data-i="lastTestTime">زمان آخرین بررسی</div></div>
+        <div class="status-bar">
+          <div class="status-title"><h2 data-i="status"></h2><span class="live-label"><i></i><span data-i="live">LIVE</span></span><span class="mut small" id="mode-detail"></span></div>
+          <div class="chips">
+            <div class="chip"><span class="chip-k" data-i="mode"></span><b id="st-mode">—</b></div>
+            <div class="chip"><span class="chip-k" data-i="balancer"></span><b id="st-bal">—</b></div>
+            <div class="chip"><span class="chip-k" data-i="instances"></span><b id="st-inst">0</b></div>
+            <div class="chip"><span class="chip-k" data-i="lasttest"></span><b id="st-last">—</b></div>
+          </div>
         </div>
         <div id="progress-wrap" class="progress-wrap" style="display:none"><div class="mut small" id="test-progress"></div><div class="progress"><i id="progress-bar"></i></div></div>
-        <div class="warn-note" id="open-proxy-warning" style="display:none"></div>
-        <div class="mut small mode-detail" id="mode-detail"></div>
-        <div class="mut small multi-note" data-i="multiNote"></div>
       </section>
 
-      <section class="card" id="servers-panel">
-        <div class="section-head"><div><h2 data-i="servers"></h2><p data-i="serversHint">وضعیت و کیفیت اتصال سرورها</p></div><div class="row"><span class="section-count" id="server-count"></span></div></div>
-        <div class="row table-controls">
+      <section class="card" id="active-panel">
+        <div class="section-head"><div><h2 data-i="activeTunnels"></h2><p data-i="activeHint"></p></div><span class="section-count" id="active-count">0</span></div>
+        <div class="active-list" id="active-list"></div>
+      </section>
+
+      <section class="card conn-card" id="servers-panel">
+        <div class="conn-head">
+          <div><h2 data-i="servers"></h2><p data-i="connectionsHint"></p></div>
+          <div class="btns">
+            <button id="btn-import-open" data-i="importConfigs"></button>
+            <button class="green" id="btn-new-open"><span data-i="newConfig"></span></button>
+          </div>
+        </div>
+        <div class="conn-toolbar">
+          <span class="mut small"><span data-i="total"></span> <b id="server-count">0</b></span>
+          <button class="small primary" id="btn-test-all" data-i="testAll"></button>
           <input id="server-filter" type="search" data-placeholder-i="filterServers" placeholder="جستجوی سرورها">
           <label class="sort-label"><span data-i="sortBy"></span><select id="server-sort" aria-label="Sort servers">
             <option value="name" data-i="sortName">نام</option>
             <option value="latency" data-i="sortLatency">کمترین تأخیر</option>
             <option value="speed" data-i="sortSpeed">بیشترین سرعت</option>
           </select></label>
+        </div>
+        <div class="tabs" id="conn-tabs" role="tablist">
+          <button class="tab active" data-filter="all"><span data-i="filterAll"></span><b id="cnt-all">0</b></button>
+          <button class="tab" data-filter="alive"><span data-i="reachable"></span><b id="cnt-alive">0</b></button>
+          <button class="tab" data-filter="failed"><span data-i="failed"></span><b id="cnt-failed">0</b></button>
+          <button class="tab" data-filter="unknown"><span data-i="notChecked"></span><b id="cnt-unknown">0</b></button>
         </div>
         <div class="bulk-bar" id="bulk-bar" style="display:none">
           <span class="bulk-count"><b id="bulk-count">0</b> <span data-i="selectedN"></span></span>
@@ -75,29 +92,9 @@
           <button class="small" id="btn-bulk-clear" data-i="clearSelection"></button>
         </div>
         <div class="table-wrap"><table id="tbl"><thead><tr>
-          <th class="col-check"><input type="checkbox" id="select-all" title="Select all"></th><th data-i="colServer"></th><th class="col-engine" data-i="colEngine"></th><th class="col-domains" data-i="colDomains"></th><th data-i="colState"></th><th class="col-lat" data-i="colLat"></th><th class="col-loss" data-i="colLoss"></th><th class="col-speed" data-i="colSpeed"></th><th class="col-res" data-i="colRes"></th><th class="col-actions" data-i="colActions"></th>
+          <th class="col-check"><input type="checkbox" id="select-all" title="Select all"></th><th data-i="colProfile"></th><th data-i="colDomains"></th><th data-i="colRes"></th><th data-i="colState"></th><th class="col-actions" data-i="colActions"></th>
         </tr></thead><tbody id="tbody"></tbody></table></div>
         <div class="mut small empty-state" id="no-results" style="display:none" data-i="noresults"></div>
-      </section>
-
-      <section class="card" id="import-panel">
-        <div class="section-head"><div><h2 data-i="importTitle"></h2><p data-i="importHint">چند لینک را هم‌زمان وارد کنید؛ هر لینک در یک خط</p></div><span class="section-icon">⇧</span></div>
-        <textarea id="import-links" dir="ltr" rows="5" placeholder="soar://...&#10;cottendns://..."></textarea>
-        <div class="row form-actions"><label class="mut small" data-i="importEngine"></label><select id="import-engine"><option value="auto">Auto</option><option value="masterdns">MasterDNS</option><option value="stormdns">StormDNS</option><option value="cottendns">CottenDNS</option><option value="soar">Soar</option></select><button class="green" id="btn-import" data-i="importBtn"></button></div>
-      </section>
-
-      <section class="card" id="profile-panel">
-        <div class="section-head"><div><h2 data-i="addserver"></h2><p data-i="addhint"></p></div><span class="section-icon">＋</span></div>
-        <div class="form-grid">
-          <label><span data-i="name"></span><input id="sv-name"></label>
-          <label><span data-i="engine"></span><select id="sv-engine"></select></label>
-          <label><span data-i="method"></span><select id="sv-method"><option value="0">0</option><option value="1" selected>1 — XOR</option><option value="2">2 — ChaCha20</option><option value="3">3 — AES-128-GCM</option><option value="4">4 — AES-192-GCM</option><option value="5">5 — AES-256-GCM</option></select></label>
-          <label class="span-2"><span data-i="domains"></span><input id="sv-domains" placeholder="a.example.com, b.example.com" dir="ltr"></label>
-          <label class="span-2"><span data-i="key"></span><input id="sv-key" type="password" dir="ltr" autocomplete="new-password"></label>
-          <label><span data-i="resolverSet"></span><select id="sv-resolver-set"><option value="">Default</option></select></label>
-          <label class="span-2"><span data-i="overrides"></span><input id="sv-overrides" value="{}" dir="ltr"></label>
-        </div>
-        <div class="row form-actions"><button class="green" id="btn-sv-save">▣ <span data-i="save"></span></button><button id="btn-sv-cancel" style="display:none" data-i="cancel"></button><span class="mut small" id="sv-editing"></span></div>
       </section>
 
       <section class="card" id="resolver-panel">
@@ -123,37 +120,82 @@
         </div>
         <pre id="log-out"></pre>
       </section>
+
       <section class="card" id="network-panel">
         <div class="section-head"><div><h2 data-i="network"></h2><p data-i="networkHint"></p></div><span class="section-icon">⌁</span></div>
-        <div class="settings-group"><h3 class="group-title" data-i="groupProxy"></h3>
-        <div class="form-grid">
-          <label><span data-i="bindAddress"></span><select id="set-bind"><option value="127.0.0.1">127.0.0.1 (local only)</option><option value="::1">::1 (local IPv6)</option><option value="0.0.0.0">0.0.0.0 (LAN)</option><option value="::">:: (LAN IPv6)</option></select></label>
-          <label><span data-i="proxyPort"></span><input id="set-port" type="number" min="1" max="65535" value="1080"></label>
-          <label><span data-i="socksUser"></span><input id="set-user" dir="ltr" maxlength="255"></label>
-          <label><span data-i="socksPass"></span><input id="set-pass" type="password" dir="ltr" maxlength="255" placeholder="Leave blank to keep saved password"></label>
-          <label class="check-label"><input id="clear-socks-auth" type="checkbox"><span data-i="clearSocksAuth">Clear saved SOCKS credentials</span></label>
-        </div></div>
-        <div class="settings-group"><h3 class="group-title" data-i="groupTest"></h3>
-        <div class="form-grid">
-          <label><span data-i="probeCount">Probe count</span><input id="set-probes" type="number" min="1" max="50" value="5"></label>
-          <label><span data-i="probeTimeout">Probe timeout (seconds)</span><input id="set-probe-timeout" type="number" min="1" max="120" value="8"></label>
-          <label><span data-i="downloadSize">Speed test size (KB)</span><input id="set-download-kb" type="number" min="1" max="50000" value="200"></label>
-          <label><span data-i="testConcurrency">Test concurrency</span><input id="set-concurrency" type="number" min="1" max="32" value="3"></label>
-        </div></div>
-        <div class="settings-group"><h3 class="group-title" data-i="groupEngine"></h3>
-        <div class="form-grid">
-          <label><span data-i="instanceWait">Engine startup timeout (seconds)</span><input id="set-instance-wait" type="number" min="5" max="300" value="75"></label>
-          <label><span data-i="portBase">Engine port base</span><input id="set-port-base" type="number" min="1024" max="60000" value="18100"></label>
-          <label><span data-i="monitorInterval">Monitor interval (seconds)</span><input id="set-monitor-interval" type="number" min="1" max="300" value="5"></label>
-          <label><span data-i="restartLimit">Max restarts per stability window</span><input id="set-restart-max" type="number" min="0" max="20" value="3"></label>
-          <label class="check-label"><input id="set-auto-restart" type="checkbox" checked><span data-i="autoRestart">Automatic engine restart</span></label>
-        </div></div>
+        <div class="settings-group"><h3 class="group-title"><span data-i="groupProxy"></span></h3>
+          <div class="form-grid">
+            <label><span data-i="bindAddress"></span><select id="set-bind"><option value="127.0.0.1">127.0.0.1 (local only)</option><option value="::1">::1 (local IPv6)</option><option value="0.0.0.0">0.0.0.0 (LAN)</option><option value="::">:: (LAN IPv6)</option></select></label>
+            <label><span data-i="proxyPort"></span><input id="set-port" type="number" min="1" max="65535" value="1080"></label>
+            <label><span data-i="socksUser"></span><input id="set-user" dir="ltr" maxlength="255"></label>
+            <label><span data-i="socksPass"></span><input id="set-pass" type="password" dir="ltr" maxlength="255" placeholder="Leave blank to keep saved password"></label>
+            <label class="check-label"><input id="clear-socks-auth" type="checkbox"><span data-i="clearSocksAuth">Clear saved SOCKS credentials</span></label>
+          </div>
+        </div>
+        <div class="settings-group"><h3 class="group-title"><span data-i="groupTest"></span></h3>
+          <div class="form-grid">
+            <label><span data-i="probeCount">Probe count</span><input id="set-probes" type="number" min="1" max="50" value="5"></label>
+            <label><span data-i="probeTimeout">Probe timeout (seconds)</span><input id="set-probe-timeout" type="number" min="1" max="120" value="8"></label>
+            <label><span data-i="downloadSize">Speed test size (KB)</span><input id="set-download-kb" type="number" min="1" max="50000" value="200"></label>
+            <label><span data-i="testConcurrency">Test concurrency</span><input id="set-concurrency" type="number" min="1" max="32" value="3"></label>
+          </div>
+        </div>
+        <div class="settings-group"><h3 class="group-title"><span data-i="groupEngine"></span></h3>
+          <div class="form-grid">
+            <label><span data-i="instanceWait">Engine startup timeout (seconds)</span><input id="set-instance-wait" type="number" min="5" max="300" value="75"></label>
+            <label><span data-i="portBase">Engine port base</span><input id="set-port-base" type="number" min="1024" max="60000" value="18100"></label>
+            <label><span data-i="monitorInterval">Monitor interval (seconds)</span><input id="set-monitor-interval" type="number" min="1" max="300" value="5"></label>
+            <label><span data-i="restartLimit">Max restarts per stability window</span><input id="set-restart-max" type="number" min="0" max="20" value="3"></label>
+            <label class="check-label"><input id="set-auto-restart" type="checkbox" checked><span data-i="autoRestart">Automatic engine restart</span></label>
+          </div>
+        </div>
         <div class="row form-actions"><button class="green" id="btn-network-save" data-i="saveNetwork"></button><span class="mut small" data-i="networkSecurity"></span></div>
       </section>
-      <footer class="footer">DNSForge <span>•</span> <span data-i="footerText">مدیریت هوشمند تونل‌های DNS</span></footer>
+      <footer class="footer" id="app-footer">DNSForge <span>•</span> <span data-i="footerText">مدیریت هوشمند تونل‌های DNS</span></footer>
     </div>
   </main>
 </div>
+
+<div id="server-modal" class="modal-overlay" style="display:none" role="dialog" aria-modal="true" aria-labelledby="sm-title">
+  <div class="modal-card wide">
+    <div class="modal-head">
+      <div><h3 id="sm-title" data-i="smTitleNew"></h3><p data-i="smSub"></p></div>
+      <button class="icon-btn" id="sm-close" aria-label="Close">✕</button>
+    </div>
+    <div class="form-grid">
+      <label><span data-i="smName"></span><input id="sv-name" autocomplete="off"><em class="field-err" id="err-name"></em></label>
+      <label><span data-i="smEngine"></span><select id="sv-engine"></select></label>
+      <label class="span-2"><span data-i="smDomains"></span><textarea id="sv-domains" rows="3" dir="ltr" placeholder="v1.example.com&#10;v2.example.com"></textarea><small class="mut small" data-i="smDomainsHint"></small><em class="field-err" id="err-domains"></em></label>
+      <label class="span-2"><span data-i="smKey"></span><span class="pw"><input id="sv-key" type="password" dir="ltr" autocomplete="new-password"><button type="button" class="pw-eye" id="sv-key-eye"></button></span><em class="field-err" id="err-key"></em></label>
+      <label><span data-i="smEncryption"></span><select id="sv-method"><option value="0">None</option><option value="1" selected>XOR</option><option value="2">ChaCha20</option><option value="3">AES-128-GCM</option><option value="4">AES-192-GCM</option><option value="5">AES-256-GCM</option></select></label>
+      <label><span data-i="smResolver"></span><select id="sv-resolver-set"><option value="">Default</option></select></label>
+      <details class="span-2 advanced"><summary data-i="smAdvanced"></summary><input id="sv-overrides" value="{}" dir="ltr"><em class="field-err" id="err-overrides"></em></details>
+    </div>
+    <div class="modal-foot">
+      <span class="mut small" id="sv-editing"></span>
+      <button id="btn-sv-cancel" data-i="smCancel"></button>
+      <button class="green" id="btn-sv-save" data-i="smSave"></button>
+    </div>
+  </div>
+</div>
+
+<div id="import-modal" class="modal-overlay" style="display:none" role="dialog" aria-modal="true" aria-labelledby="im-title">
+  <div class="modal-card wide">
+    <div class="modal-head">
+      <div><h3 id="im-title" data-i="importTitle"></h3><p data-i="importSub"></p></div>
+      <button class="icon-btn" id="im-close" aria-label="Close">✕</button>
+    </div>
+    <label class="block"><span class="lbl" data-i="importLabel"></span><textarea id="import-links" dir="ltr" rows="9" placeholder="soar://...&#10;cottendns://...&#10;masterdns://...&#10;stormdns://..."></textarea></label>
+    <details class="advanced"><summary data-i="importLegacy"></summary>
+      <label class="block"><span class="lbl" data-i="importLegacyEngine"></span><select id="import-engine"><option value="auto">Auto</option><option value="masterdns">MasterDNS</option><option value="stormdns">StormDNS</option><option value="cottendns">CottenDNS</option><option value="soar">Soar</option></select></label>
+    </details>
+    <div class="modal-foot">
+      <button id="btn-import-cancel" data-i="importCancel"></button>
+      <button class="green" id="btn-import" data-i="importDo"></button>
+    </div>
+  </div>
+</div>
+
 <div id="delete-modal" class="modal-overlay" style="display:none" role="dialog" aria-modal="true" aria-labelledby="delete-modal-title">
   <div class="modal-card">
     <h3 id="delete-modal-title" data-i="deleteConfirmTitle">حذف سرور</h3>
@@ -164,6 +206,7 @@
     </div>
   </div>
 </div>
+<div id="ctx-menu" class="ctx-menu" style="display:none" role="menu"></div>
 <script src="app.js"></script>
 </body>
 </html>
