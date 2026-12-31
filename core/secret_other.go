@@ -7,6 +7,8 @@ import (
 	"strings"
 )
 
+// Non-Windows builds are not released. Secrets are stored unencrypted here ("plain:"
+// prefix); DPAPI on Windows is the only protection the product relies on.
 func protectSecret(value string) (string, error) {
 	return "plain:" + value, nil
 }

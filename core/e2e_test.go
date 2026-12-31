@@ -51,6 +51,23 @@ func freePort(t *testing.T) int {
 	return ln.Addr().(*net.TCPAddr).Port
 }
 
+// fixturePorts picks the engine port base and a separate balancer port for a test.
+// Engines take up to 256 ports from port_base, so the balancer port must sit outside
+// [base, base+256). Two freePort calls can land on overlapping ports (the balancer
+// port is released before it is bound), so the pair is re-drawn until it is disjoint.
+func fixturePorts(t *testing.T) (base, bport int) {
+	t.Helper()
+	for i := 0; i < 64; i++ {
+		base = freePort(t)
+		bport = freePort(t)
+		if bport < base || bport >= base+256 {
+			return base, bport
+		}
+	}
+	t.Fatal("could not pick disjoint fixture ports")
+	return 0, 0
+}
+
 func portOpen(p int) bool {
 	c, err := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", p), 300*time.Millisecond)
 	if err == nil {
@@ -59,10 +76,24 @@ func portOpen(p int) bool {
 	return err == nil
 }
 
+// settingPort reads a port saved by the fixture (JSON numbers come back as float64).
+func settingPort(t *testing.T, data, key string) int {
+	t.Helper()
+	switch v := LoadSettings(data)[key].(type) {
+	case float64:
+		return int(v)
+	case int:
+		return v
+	}
+	t.Fatalf("setting %s is not a port", key)
+	return 0
+}
+
 func newFakeProfiles(t *testing.T, names ...string) (profiles, data, bin string) {
 	t.Helper()
 	profiles, data = setup(t)
-	SaveSettings(data, map[string]any{"port_base": freePort(t)})
+	base, bport := fixturePorts(t)
+	SaveSettings(data, map[string]any{"port_base": base, "balancer_port": bport})
 	bin = buildFakeEngine(t)
 	SaveEngine(data, "masterdns", map[string]any{"binary": bin})
 	for _, n := range names {
@@ -106,8 +137,8 @@ func TestEndToEndTestConnectStop(t *testing.T) {
 		t.Skip("builds an engine and runs real sockets")
 	}
 	profiles, data, _ := newFakeProfiles(t, "s1", "s2")
-	bport := freePort(t)
-	SaveSettings(data, map[string]any{"balancer_port": bport, "probes": 2, "download_kb": 1,
+	bport := settingPort(t, data, "balancer_port")
+	SaveSettings(data, map[string]any{"probes": 2, "download_kb": 1,
 		"test_instance_wait_s": 10, "monitor_interval_s": 1, "auto_restart": false})
 
 	// a profile must not pin an engine binary any more

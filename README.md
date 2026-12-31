@@ -55,7 +55,7 @@ The supported desktop build is Windows x64. Install Go and Wails CLI v2.17.5, th
     scripts/build-engines.sh windows amd64
     wails build -platform windows/amd64 -tags desktop,production
 
-The CI workflow runs Go vet, unit tests, race tests, Soar wrapper tests, builds the vendored engines, and creates the Windows x64 executable and ZIP. Actions are pinned to commit SHAs. Pull-request artifacts are retained for 14 days. A tag build attaches the Windows ZIP (`DNSForge-<version>-windows-amd64.zip`) to a GitHub Release, creating the release if needed.
+The CI workflow runs Go vet, unit tests, race tests, Soar wrapper tests, builds the vendored engines, and creates the Windows x64 executable and ZIP. Actions are pinned to commit SHAs. Workflow artifacts (kept for 14 days) contain the ZIP, the executable and `SHA256SUMS-windows-amd64.txt`. A tag build attaches only the Windows ZIP (`DNSForge-<version>-windows-amd64.zip`) to a GitHub Release, creating the release if needed.
 
 For a reproducible build, use the workflow rather than installing the latest Wails CLI.
 

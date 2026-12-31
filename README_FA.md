@@ -55,7 +55,7 @@ DNSForge چند موتور تونل DNS را اجرا می‌کند و با Smar
     scripts/build-engines.sh windows amd64
     wails build -platform windows/amd64 -tags desktop,production
 
-Workflow گیت‌هاب go vet، تست‌های واحد، تست Race، تست Wrapper مربوط به Soar و ساخت موتورهای وندور‌شده را اجرا می‌کند و در پایان EXE و ZIP ویندوز را می‌سازد. اکشن‌ها با SHA کامل پین شده‌اند. Artifactهای Pull Request تا 14 روز نگه داشته می‌شوند. با Push شدن Tag، فایل ZIP ویندوز (`DNSForge-<version>-windows-amd64.zip`) به GitHub Release متصل می‌شود؛ اگر Release وجود نداشته باشد، ساخته می‌شود.
+Workflow گیت‌هاب go vet، تست‌های واحد، تست Race، تست Wrapper مربوط به Soar و ساخت موتورهای وندور‌شده را اجرا می‌کند و در پایان EXE و ZIP ویندوز را می‌سازد. اکشن‌ها با SHA کامل پین شده‌اند. Artifactهای workflow تا 14 روز نگه داشته می‌شوند و شامل ZIP، EXE و فایل `SHA256SUMS-windows-amd64.txt` هستند. با Push شدن Tag، فقط فایل ZIP ویندوز (`DNSForge-<version>-windows-amd64.zip`) به GitHub Release متصل می‌شود؛ اگر Release وجود نداشته باشد، ساخته می‌شود.
 
 برای Build قابل تکرار از Workflow استفاده کن، نه نصب آخرین نسخه Wails.
 

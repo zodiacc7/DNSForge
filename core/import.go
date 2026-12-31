@@ -176,10 +176,7 @@ func importPlainPairs(profilesDir, dataDir, input, selectedEngine string) (bool,
 		if name == "" {
 			name = fmt.Sprintf("imported-%d", index+1)
 		}
-		base := name
-		for n := 2; fileExists(filepath.Join(profilesDir, name)); n++ {
-			name = fmt.Sprintf("%s-%d", base, n)
-		}
+		name = uniqueImportName(profilesDir, name)
 		ok, _ := CreateServer(profilesDir, dataDir, map[string]any{
 			"name": name, "engine": engine, "domains": strings.Join(domains, ","),
 			"key": cfg.key, "method": cfg.method, "overrides": "{}",
@@ -319,10 +316,7 @@ func ImportShareLinks(profilesDir, dataDir, input, selectedEngine string) (bool,
 		if len(unique) == 0 {
 			continue
 		}
-		baseName := name
-		for n := 2; fileExists(filepath.Join(profilesDir, name)); n++ {
-			name = fmt.Sprintf("%s-%d", baseName, n)
-		}
+		name = uniqueImportName(profilesDir, name)
 		ok, _ := CreateServer(profilesDir, dataDir, map[string]any{
 			"name": name, "engine": engine, "domains": strings.Join(unique, ","),
 			"key": key, "method": method, "resolvers_text": strings.Join(resolverLines, "\n"), "overrides": "{}",
@@ -337,4 +331,30 @@ func ImportShareLinks(profilesDir, dataDir, input, selectedEngine string) (bool,
 		return false, fmt.Sprintf("no configs imported (%d skipped)", skipped)
 	}
 	return true, fmt.Sprintf("%d imported, %d skipped", created, skipped)
+}
+
+// uniqueImportName returns base when no profile uses that name, otherwise base-N for the
+// first free N >= 2. The suffix counts against SafeName's 48-character limit, so a long
+// base is shortened rather than producing a name CreateServer rejects (which silently
+// dropped the import row).
+func uniqueImportName(profilesDir, base string) string {
+	candidate := base
+	for n := 2; !isFreeImportName(profilesDir, candidate); n++ {
+		candidate = withNumberSuffix(base, n)
+	}
+	return candidate
+}
+
+func isFreeImportName(profilesDir, name string) bool {
+	return SafeName(name) == name && name != "" && !fileExists(filepath.Join(profilesDir, name))
+}
+
+func withNumberSuffix(base string, n int) string {
+	const maxNameRunes = 48
+	suffix := fmt.Sprintf("-%d", n)
+	runes := []rune(base)
+	if room := maxNameRunes - len([]rune(suffix)); len(runes) > room {
+		runes = runes[:room]
+	}
+	return string(runes) + suffix
 }
