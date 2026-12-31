@@ -113,7 +113,7 @@ type State struct {
 	Version         string                    `json:"version"`
 }
 
-var Version = "0.1.1"
+var Version = "0.1.2"
 
 // State is a snapshot for the UI. The lock is held only while copying
 // in-memory state; disk reads happen after it is released.

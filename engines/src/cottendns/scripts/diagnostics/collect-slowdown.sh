@@ -122,14 +122,14 @@ run() {
 } > "$audit_output/host.txt" 2>&1
 
 declare -A audit_services=()
-for audit_service in cottendns cottendns-client cottenrouter soar-panel whitedns-panel "${audit_extra_services[@]}"; do
+for audit_service in cottendns cottendns-client cottenrouter soar-panel "${audit_extra_services[@]}"; do
   [[ "$audit_service" == *.service ]] || audit_service+=.service
   audit_services["$audit_service"]=1
 done
 audit_discovery=$(run systemctl list-units --all --type=service --no-legend --plain --no-pager 2>&1)
 while read -r audit_service _; do
   case "$audit_service" in
-    cottendns*.service|cottenrouter*.service|soar-panel*.service|whitedns-panel*.service)
+    cottendns*.service|cottenrouter*.service|soar-panel*.service)
       [[ "$audit_service" =~ ^[A-Za-z0-9][A-Za-z0-9_.@:-]*$ ]] && audit_services["$audit_service"]=1 ;;
   esac
 done <<< "$audit_discovery"

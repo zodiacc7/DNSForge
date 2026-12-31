@@ -17,8 +17,7 @@
 
 <p align="center">
   <a href="README.MD">English</a> ·
-  <a href="https://github.com/WhiteDNS/CottenDns/releases/latest">آخرین Release</a> ·
-  <a href="https://t.me/whitedns">کانال تلگرام</a>
+  <a href="https://github.com/TaJirax/cottenDNS/releases/latest">آخرین Release</a> ·
 </p>
 
 [یادداشت انتشار و راهنمای به‌روزرسانی ۲۱ اکتبر ۲۰۲۶](docs/RELEASE_AND_UPDATE_2026-10-21.md) · [دانلود کلاینت‌های بتا](#beta-client-downloads)
@@ -27,7 +26,7 @@
 
 ## بتای CottenMax — سرور منتشرشده و کلاینت‌های آزمایشی
 
-**CottenMax برای آزمایش اختیاری به CottenDNS اضافه شده است.** کد بتا در شاخه `main` هر دو مخزن [WhiteDNS/CottenDNS](https://github.com/WhiteDNS/CottenDNS/tree/main) و [TaJirax/cottenDNS](https://github.com/TaJirax/cottenDNS/tree/main) قرار دارد. **[نسخه جدید سرور](https://github.com/WhiteDNS/CottenDNS/releases/tag/v2026.10.21.140901-0a7a241) حالت Normal و CottenMax را با هم پشتیبانی می‌کند.** نصب جدید و `--upgrade` اکنون این نسخه سازگار را می‌گیرند؛ تنظیمات و کلید فعلی را نگه دارید. backend تحت مدیریت Router را با `sudo cottenrouter update --project cottendns` به‌روز کنید. Max در کلاینت همچنان بتای اختیاری است.
+**CottenMax برای آزمایش اختیاری به CottenDNS اضافه شده است.** کد بتا در شاخه `main` هر دو مخزن [TaJirax/cottenDNS](https://github.com/TaJirax/cottenDNS/tree/main) و [TaJirax/cottenDNS](https://github.com/TaJirax/cottenDNS/tree/main) قرار دارد. **[نسخه جدید سرور](https://github.com/TaJirax/cottenDNS/releases/tag/v2026.10.21.140901-0a7a241) حالت Normal و CottenMax را با هم پشتیبانی می‌کند.** نصب جدید و `--upgrade` اکنون این نسخه سازگار را می‌گیرند؛ تنظیمات و کلید فعلی را نگه دارید. backend تحت مدیریت Router را با `sudo cottenrouter update --project cottendns` به‌روز کنید. Max در کلاینت همچنان بتای اختیاری است.
 
 <a id="beta-client-downloads"></a>
 
@@ -37,10 +36,7 @@
 
 | کلاینت | دانلود | نصب | کد بتا |
 | --- | --- | --- | --- |
-| دسکتاپ ویندوز x64 | [دریافت ZIP بتا](https://github.com/WhiteDNS/WhiteDNS-Desktop/actions/runs/39601468697/artifacts/12346273079) | فایل ZIP را باز و EXE را اجرا کنید. | [شاخهٔ بتای دسکتاپ](https://github.com/WhiteDNS/WhiteDNS-Desktop/tree/beta/cottenmax-20261021) |
-| اندروید | [دریافت ZIP حاوی APKهای debug](https://github.com/WhiteDNS/WhiteDNS-Android/actions/runs/39604706552/artifacts/12348436491) | ZIP را باز و `app-universal-debug.apk` یا APK مناسب معماری دستگاه را نصب کنید. | [شاخهٔ بتای اندروید](https://github.com/WhiteDNS/WhiteDNS-Android/tree/beta/cottenmax-20261021) |
 
-این فایل‌ها **آرتیفکت موقت debug در GitHub Actions** هستند و انتشار پایدار برنامه نیستند. ممکن است برای دانلود ورود به GitHub لازم باشد. اگر لینک منقضی شد، [Actions دسکتاپ](https://github.com/WhiteDNS/WhiteDNS-Desktop/actions) یا [Actions اندروید](https://github.com/WhiteDNS/WhiteDNS-Android/actions) را بررسی کنید. **سرور و کلاینت باید هر دو سازگار با Max باشند.** [بسته‌های فعلی سرور و کلاینت ترمینال](https://github.com/WhiteDNS/CottenDNS/releases/tag/v2026.10.21.140901-0a7a241) شامل آخرین هستهٔ منتشرشده هستند؛ سرور قدیمی نمی‌تواند به کلاینت Max سرویس بدهد.
 
 ابتدا اتصال **Normal** را بررسی کنید؛ سپس **CottenMax beta** و روش انتقال DNS برابر **Auto** را انتخاب، ذخیره و دوباره متصل شوید. دامنه و کلید فعلی را نگه دارید. [یادداشت انتشار و به‌روزرسانی](docs/RELEASE_AND_UPDATE_2026-10-21.md) شامل اصلاح اولین پاسخ DNS، بازیابی اتصال، اسکن UDP/TCP، سقف نشست‌ها و دستورهای جداگانهٔ به‌روزرسانی سرور مستقل و Router است.
 
@@ -55,7 +51,7 @@
 مراحل نصب این بخش **فقط برای سرور مستقل** هستند. برای یک **نصب جدید** روی Linux amd64/arm64 با systemd، ابتدا Git و Go **1.26.5** را نصب و DNS delegation را مطابق راهنمای پایین آماده کنید؛ سپس فقط سرور را بسازید:
 
 ```bash
-git clone --branch main --single-branch https://github.com/WhiteDNS/CottenDNS.git cottendns-beta
+git clone --branch main --single-branch https://github.com/TaJirax/cottenDNS.git cottendns-beta
 cd cottendns-beta
 go build -trimpath -o "CottenDns_Server_Linux_$(go env GOARCH)_beta" ./cmd/server
 sudo bash server_linux_install.sh --local
@@ -185,7 +181,7 @@ v.example.com   NS  ns.example.com
 این فرمان Release منتشرشده را نصب می‌کند. برای بتای Max از [روش نصب از سورس](#cottenmax-beta) استفاده کنید.
 
 ```bash
-bash <(curl -Ls https://raw.githubusercontent.com/WhiteDNS/CottenDns/main/server_linux_install.sh)
+bash <(curl -Ls https://raw.githubusercontent.com/TaJirax/cottenDNS/main/server_linux_install.sh)
 ```
 
 بعد از startup، سرور active encryption key را نمایش می‌دهد و آن را در `encrypt_key.txt` می‌نویسد.
@@ -273,7 +269,7 @@ label کوتاه مهم است. domain کوتاه فضای بیشتری برای
 روی سرور لینوکسی اجرا کنید:
 
 ```bash
-bash <(curl -Ls https://raw.githubusercontent.com/WhiteDNS/CottenDns/main/server_linux_install.sh)
+bash <(curl -Ls https://raw.githubusercontent.com/TaJirax/cottenDNS/main/server_linux_install.sh)
 ```
 
 installer این کارها را انجام می‌دهد:
@@ -301,9 +297,9 @@ installer این کارها را انجام می‌دهد:
 نمونه‌ها:
 
 ```bash
-bash <(curl -Ls https://raw.githubusercontent.com/WhiteDNS/CottenDns/main/server_linux_install.sh) --version vYYYY.MM.DD.HHMMSS-abcdef0
+bash <(curl -Ls https://raw.githubusercontent.com/TaJirax/cottenDNS/main/server_linux_install.sh) --version vYYYY.MM.DD.HHMMSS-abcdef0
 sudo bash server_linux_install.sh --local
-bash <(curl -Ls https://raw.githubusercontent.com/WhiteDNS/CottenDns/main/server_linux_install.sh) --uninstall
+bash <(curl -Ls https://raw.githubusercontent.com/TaJirax/cottenDNS/main/server_linux_install.sh) --uninstall
 ```
 
 دستورهای service:
@@ -342,7 +338,7 @@ flagهای کاربردی سرور:
 archive کلاینت مناسب platform خود را از این صفحه دریافت کنید:
 
 ```text
-https://github.com/WhiteDNS/CottenDns/releases/latest
+https://github.com/TaJirax/cottenDNS/releases/latest
 ```
 
 archiveهای کلاینت شامل این موارد هستند:
@@ -819,9 +815,8 @@ go vet ./...
 
 | منبع | لینک |
 | --- | --- |
-| Issues | <https://github.com/WhiteDNS/CottenDns/issues> |
-| Pull requests | <https://github.com/WhiteDNS/CottenDns/pulls> |
-| Telegram | <https://t.me/whitedns> |
+| Issues | <https://github.com/TaJirax/cottenDNS/issues> |
+| Pull requests | <https://github.com/TaJirax/cottenDNS/pulls> |
 
 ## 📄 مجوز
 

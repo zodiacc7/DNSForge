@@ -6,14 +6,18 @@ and this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-31
+
+The UI redesign, the review fixes and the vendored-source cleanup since 0.1.1.
+
 ### Changed
 - UI redesign (concept C): charcoal theme with amber accents, an icon-rail sidebar, a compact toolbar, a segmented status filter, and a dense config table with checkboxes and a bulk-action bar. All features and element IDs are kept.
+- The vendored CottenDNS sources no longer carry the excluded product's name. Links to that product's own apps and channel are removed, and the remaining URLs point at the pinned upstream repository. The rewrite is part of `scripts/vendor-engines.sh`, so a refresh reproduces it and the source manifest matches.
 
 ### Fixed
 - Imported configs whose name collides with an existing one get a `-N` suffix that fits the 48-character name limit. Before, a long name plus the suffix was rejected and the row was dropped silently.
 - Engines are started suspended, put into the job object, and only then resumed. An engine can no longer start a child process before it is inside the job, so the child cannot outlive DNSForge.
 - The end-to-end test fixture keeps the engine port range and the balancer port disjoint.
-
 ### Known limitations
 - Non-Windows builds store secrets unencrypted. Only Windows builds are released, and there DPAPI protects them.
 
@@ -28,7 +32,6 @@ Line-by-line review of the resolver-set branch (`feat/dnsforge-workspace-resolve
   unchanged.
 
 ### Fixed
-
 
 - Engine ports are no longer allocated on the balancer's port. An engine could take the port
   the balancer was about to bind, so the balancer failed to start.
@@ -176,5 +179,6 @@ First public release — **Phase 0 scaffold**.
 
 [0.4.0]: https://github.com/zodiacc7/DNSForge/releases/tag/v0.4.0
 [0.2.0]: https://github.com/zodiacc7/DNSForge/releases/tag/v0.2.0
+[0.1.2]: https://github.com/zodiacc7/DNSForge/releases/tag/v0.1.2
 [0.1.1]: https://github.com/zodiacc7/DNSForge/releases/tag/v0.1.1
 [0.1.0]: https://github.com/zodiacc7/DNSForge/releases/tag/v0.1.0

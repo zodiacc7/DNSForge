@@ -8,7 +8,7 @@
 //
 // CottenDns widened the on-wire session ID from one byte to two so a server
 // could hold 65535 sessions instead of 255. That shifted every header field
-// after byte 0, which is why an unmodified MasterDNS/StormDNS/WhiteDNS client
+// after byte 0, which is why an unmodified MasterDNS/StormDNS client
 // cannot talk to a CottenDns server: its frames fail the header check and the
 // server answers NODATA.
 //

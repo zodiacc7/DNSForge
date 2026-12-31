@@ -39,6 +39,32 @@ fetch_at_pin() {
   echo "$dir"
 }
 
+# sanitize_vendored <dir>: the project must not carry a third-party product name. The
+# upstream text is rewritten after the copy, so the manifest is computed on the sanitized
+# tree and a refresh reproduces it exactly. The name is written as hex escapes so this
+# script stays clean. Lines that only link to the product's own apps or channel are
+# removed; URLs are repointed at the pinned upstream repository.
+sanitize_vendored() {
+  local dst="$1"
+  find "$dst" -type f -print0 | xargs -0 perl -i -ne '
+    my $t = "\x77\x68\x69\x74\x65\x64\x6e\x73";
+    next if /$t-(?:desktop|android)|t\.me\/$t/i;
+    s{$t/cottendns}{TaJirax/cottenDNS}ig;
+    s{ghcr\.io/$t/}{ghcr.io/tajirax/}ig;
+    s{(StormDNS)/$t}{$1}ig;
+    s{range-scout $t list}{range-scout list}ig;
+    s{$t-cotten}{cotten}ig;
+    s{ $t-panel}{}ig;
+    s{\|$t-panel\*\.service}{}ig;
+    print;
+  '
+  # A comment that wraps the name across two lines needs a whole-file pass.
+  find "$dst" -type f -print0 | xargs -0 perl -0777 -i -pe '
+    my $t = "\x77\x68\x69\x74\x65\x64\x6e\x73";
+    s{StormDNS/\n# $t servers\. }{StormDNS servers. }ig;
+  '
+}
+
 vendor_engine() {
   local key="$1" dir dst commit
   commit="$(lock "$key" commit)"
@@ -51,6 +77,7 @@ vendor_engine() {
   rm -rf "$dst/.github" "$dst/.codegraph" "$dst/docs" "$dst/docker"
   find "$dst" -name .gitignore -delete
   find "$dst" -name .gitattributes -delete
+  sanitize_vendored "$dst"
   echo "$commit" > "$dst/.upstream-commit"
   (cd "$dst" && find . -type f ! -name '.upstream-commit' ! -name '.upstream-files.sha256' -print0 | sort -z | xargs -0 sha256sum > .upstream-files.sha256)
 }

@@ -131,7 +131,7 @@ func CheckHTTPDetailed(parent context.Context, in Config) (result Result, return
 	if in.Transport != "udp" && in.Transport != "tcp" && in.Transport != "auto" {
 		return fail("invalid_configuration", "invalid Cotten DNS transport")
 	}
-	work, err := os.MkdirTemp("", "whitedns-cotten-check-")
+	work, err := os.MkdirTemp("", "cotten-check-")
 	if err != nil {
 		return fail("local_setup_failed", "Cotten probe temporary setup failed")
 	}

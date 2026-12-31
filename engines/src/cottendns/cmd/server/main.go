@@ -1,7 +1,7 @@
 // ==============================================================================
 // CottenDNS
 // Author: tajirax
-// Github: https://github.com/WhiteDNS/CottenDNS
+// Github: https://github.com/TaJirax/cottenDNS
 // Year: 2026
 // ==============================================================================
 package main
@@ -83,8 +83,7 @@ func main() {
 	}
 
 	log.Infof("============================================================")
-	log.Infof("<cyan>GitHub:</cyan> <yellow>https://github.com/WhiteDNS/CottenDns</yellow>")
-	log.Infof("<cyan>Telegram:</cyan> <yellow>https://t.me/whitedns</yellow>")
+	log.Infof("<cyan>GitHub:</cyan> <yellow>https://github.com/TaJirax/cottenDNS</yellow>")
 	log.Infof("<cyan>Build Version:</cyan> <yellow>%s</yellow>", version.GetVersion())
 	log.Infof("============================================================")
 

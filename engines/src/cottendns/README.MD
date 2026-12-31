@@ -11,7 +11,7 @@
 <p align="center">
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-16a34a?style=flat-square"></a>
   <a href="https://github.com/TaJirax/cottenDNS/actions/workflows/build-go.yml"><img alt="Build and release" src="https://github.com/TaJirax/cottenDNS/actions/workflows/build-go.yml/badge.svg"></a>
-  <a href="https://github.com/WhiteDNS/CottenDNS/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/WhiteDNS/CottenDNS?style=flat-square"></a>
+  <a href="https://github.com/TaJirax/cottenDNS/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/TaJirax/cottenDNS?style=flat-square"></a>
   <img alt="Go" src="https://img.shields.io/badge/Go-1.26.5-00ADD8?style=flat-square&logo=go&logoColor=white">
   <img alt="DNS transports" src="https://img.shields.io/badge/DNS-UDP%20%7C%20TCP%20%7C%20DoT%20%7C%20DoH-4f46e5?style=flat-square">
 </p>
@@ -27,12 +27,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/WhiteDNS/CottenDNS/releases/latest">Download</a> ·
+  <a href="https://github.com/TaJirax/cottenDNS/releases/latest">Download</a> ·
   <a href="#beta-client-downloads">Beta client downloads</a> ·
   <a href="docs/RELEASE_AND_UPDATE_2026-10-21.md">Latest release &amp; update notes</a> ·
   <a href="docs/ENGINEERING_CHANGES.md">Engineering notes</a> ·
   <a href="CONFIG_PRESETS.md">Configuration presets</a> ·
-  <a href="https://t.me/whitedns">Telegram</a>
 </p>
 
 > [!IMPORTANT]
@@ -42,7 +41,7 @@
 
 ## CottenMax beta
 
-**CottenMax is now available for opt-in beta testing inside CottenDNS.** The beta source is on `main` in both [WhiteDNS/CottenDNS](https://github.com/WhiteDNS/CottenDNS/tree/main) and [TaJirax/cottenDNS](https://github.com/TaJirax/cottenDNS/tree/main). **The [current server release](https://github.com/WhiteDNS/CottenDNS/releases/tag/v2026.10.21.140901-0a7a241) supports Normal and CottenMax together.** Fresh installs and `--upgrade` now fetch this compatible release. Preserve the existing config/key; Router-managed backends must use `sudo cottenrouter update --project cottendns`. Max remains an opt-in client beta.
+**CottenMax is now available for opt-in beta testing inside CottenDNS.** The beta source is on `main` in both [TaJirax/cottenDNS](https://github.com/TaJirax/cottenDNS/tree/main) and [TaJirax/cottenDNS](https://github.com/TaJirax/cottenDNS/tree/main). **The [current server release](https://github.com/TaJirax/cottenDNS/releases/tag/v2026.10.21.140901-0a7a241) supports Normal and CottenMax together.** Fresh installs and `--upgrade` now fetch this compatible release. Preserve the existing config/key; Router-managed backends must use `sudo cottenrouter update --project cottendns`. Max remains an opt-in client beta.
 
 The clients now show UDP/TCP paths currently being tested and successful paths during scanning. Max reports connected after authenticated tunnel transfer verification. Recovery retries larger QNAMEs within one minute on a working path, and failed unauthenticated TCP links back off.
 
@@ -56,10 +55,7 @@ Standalone Normal and CottenMax have a 2,048-session default, with no hidden eig
 
 | Client | Download | Installation | Beta source |
 | --- | --- | --- | --- |
-| Windows Desktop x64 | [Download beta ZIP](https://github.com/WhiteDNS/WhiteDNS-Desktop/actions/runs/39601468697/artifacts/12346273079) | Extract the ZIP and run the EXE. | [Desktop beta branch](https://github.com/WhiteDNS/WhiteDNS-Desktop/tree/beta/cottenmax-20261021) |
-| Android | [Download debug APK ZIP](https://github.com/WhiteDNS/WhiteDNS-Android/actions/runs/39604706552/artifacts/12348436491) | Extract the ZIP and install `app-universal-debug.apk`, or the APK for your device's ABI. | [Android beta branch](https://github.com/WhiteDNS/WhiteDNS-Android/tree/beta/cottenmax-20261021) |
 
-These are temporary **GitHub Actions debug artifacts**, not stable app releases; downloading may require GitHub sign-in. If a link expires, check [Desktop Actions](https://github.com/WhiteDNS/WhiteDNS-Desktop/actions) or [Android Actions](https://github.com/WhiteDNS/WhiteDNS-Android/actions). Install a matching Max-capable **server and client**. The [current server and terminal-client packages](https://github.com/WhiteDNS/CottenDNS/releases/tag/v2026.10.21.140901-0a7a241) include the latest published core; an older server cannot serve a Max client.
 
 Read the [21 October release and update notes](docs/RELEASE_AND_UPDATE_2026-10-21.md) for first-response and recovery fixes, UDP/TCP scanning, session defaults, validation and separate standalone/Router update instructions. Begin testing with **Normal**, then select **CottenMax beta**, save and reconnect with DNS transport **Auto**. Keep the same domain and key.
 
@@ -72,7 +68,7 @@ Keep the **same domain, profile and shared key**. Max is a module inside CottenD
 The installation steps here are for **standalone servers only**. For a **new** Linux amd64/arm64 server with systemd, install Git and Go **1.26.5** first, prepare the DNS delegation described below, then build only the server:
 
 ```bash
-git clone --branch main --single-branch https://github.com/WhiteDNS/CottenDNS.git cottendns-beta
+git clone --branch main --single-branch https://github.com/TaJirax/cottenDNS.git cottendns-beta
 cd cottendns-beta
 go build -trimpath -o "CottenDns_Server_Linux_$(go env GOARCH)_beta" ./cmd/server
 sudo bash server_linux_install.sh --local
@@ -637,7 +633,7 @@ disconnects clients that use it.
 
 ### Step 4 — Download the correct client
 
-Open [Releases](https://github.com/WhiteDNS/CottenDNS/releases/latest) and choose the archive matching the client machine:
+Open [Releases](https://github.com/TaJirax/cottenDNS/releases/latest) and choose the archive matching the client machine:
 
 | Platform | Typical archive |
 | --- | --- |
@@ -871,7 +867,6 @@ top -p "$pid"
 
 ## Android and engine embedding
 
-The Go networking engine is kept in this repository. The [Android](https://github.com/WhiteDNS/WhiteDNS-Android) and [desktop](https://github.com/WhiteDNS/WhiteDNS-Desktop) beta apps include updated cores and Normal/Max profile controls; use the [matching CI debug builds](#cottenmax-beta).
 
 For another wrapper, pin a reviewed commit from the updated `main` branch and record it in your build manifest. An old engine pin will not acquire Max by updating only its configuration. Keep its mode selector inside the existing CottenDNS profile, preserve domain/key settings and reconnect after a mode change. Build the supported Android ABIs with the wrapper's current NDK/packaging workflow; a successful Go cross-build alone does not verify device compatibility.
 

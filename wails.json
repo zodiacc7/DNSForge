@@ -9,7 +9,7 @@
   "author": { "name": "DNSForge contributors" },
   "info": {
     "productName": "DNSForge",
-    "productVersion": "0.1.1",
+    "productVersion": "0.1.2",
     "copyright": "MIT",
     "comments": "Multi-engine DNS tunnel manager"
   }

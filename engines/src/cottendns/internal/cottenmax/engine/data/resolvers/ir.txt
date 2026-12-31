@@ -1,4 +1,4 @@
-# Pre-verified Iranian DNS resolvers (from range-scout WhiteDNS list).
+# Pre-verified Iranian DNS resolvers (from range-scout list).
 # These are tested first because they have a higher hit rate inside Iran.
 # One IP per line. Lines starting with # are ignored.
 # Last bundled snapshot: 2026-05.

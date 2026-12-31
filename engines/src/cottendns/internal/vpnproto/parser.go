@@ -71,7 +71,7 @@ type Packet struct {
 	SessionCookie uint8
 
 	// LegacySessionID reports that this packet's session ID occupies a single
-	// header byte, the format spoken by the MasterDNS/StormDNS/WhiteDNS
+	// header byte, the format spoken by the MasterDNS/StormDNS
 	// lineage CottenDns forked from. It is set by the parser on ingress and
 	// copied into BuildOptions on egress so a reply goes back in the same
 	// wire format the request arrived in.

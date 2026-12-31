@@ -2,7 +2,7 @@
 
 `resolvers/ir.txt` and `ranges/ir.txt` are copied unmodified from KevinNet DNS
 (https://github.com/kamalalhagh/kevinnet-dns.git, commit a331430, 2026-05-26).
-`resolvers/ir.txt` is KevinNet's snapshot of the range-scout WhiteDNS list; `ranges/ir.txt` aggregates RIPE/IRINN allocations.
+`resolvers/ir.txt` is KevinNet's snapshot of the range-scout list; `ranges/ir.txt` aggregates RIPE/IRINN allocations.
 
 KevinNet DNS is distributed under the MIT License:
 

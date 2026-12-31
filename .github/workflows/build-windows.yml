@@ -10,9 +10,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Version to stamp into the binary (e.g. 0.1.1)"
+        description: "Version to stamp into the binary (e.g. 0.1.2)"
         required: false
-        default: "0.1.1"
+        default: "0.1.2"
       release_tag:
         description: "Build the exact existing tag and attach artifacts to its release"
         required: false
@@ -94,7 +94,7 @@ jobs:
           else
             V="$VERSION_INPUT"
           fi
-          if [ -z "$V" ]; then V="0.1.1"; fi
+          if [ -z "$V" ]; then V="0.1.2"; fi
           if [[ ! "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9.-]+)?$ ]]; then
             echo "Invalid version: $V" >&2
             exit 1
