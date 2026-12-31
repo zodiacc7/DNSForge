@@ -51,21 +51,19 @@ func freePort(t *testing.T) int {
 	return ln.Addr().(*net.TCPAddr).Port
 }
 
-// fixturePorts picks the engine port base and a separate balancer port for a test.
-// Engines take up to 256 ports from port_base, so the balancer port must sit outside
-// [base, base+256). Two freePort calls can land on overlapping ports (the balancer
-// port is released before it is bound), so the pair is re-drawn until it is disjoint.
+// fixturePorts picks the balancer port and an engine port base for a test. Engines scan
+// up to 256 ports upward from port_base, so the base is placed 300 ports away from the
+// balancer port: the two ranges cannot overlap. No retry loop is needed, which matters
+// because Windows hands out ephemeral ports in sequence, so consecutive freePort calls
+// land close together.
 func fixturePorts(t *testing.T) (base, bport int) {
 	t.Helper()
-	for i := 0; i < 64; i++ {
-		base = freePort(t)
-		bport = freePort(t)
-		if bport < base || bport >= base+256 {
-			return base, bport
-		}
+	bport = freePort(t)
+	base = bport + 300
+	if base+256 > 65535 {
+		base = bport - 300
 	}
-	t.Fatal("could not pick disjoint fixture ports")
-	return 0, 0
+	return base, bport
 }
 
 func portOpen(p int) bool {
