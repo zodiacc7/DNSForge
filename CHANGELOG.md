@@ -6,6 +6,9 @@ and this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- UI redesign (concept C): charcoal theme with amber accents, an icon-rail sidebar, a compact toolbar, a segmented status filter, and a dense config table with checkboxes and a bulk-action bar. All features and element IDs are kept.
+
 ## [0.1.1] - 2026-12-30
 
 Line-by-line review of the resolver-set branch (`feat/dnsforge-workspace-resolver-sets`).

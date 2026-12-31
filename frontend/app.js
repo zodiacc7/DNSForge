@@ -189,6 +189,8 @@ function applyLang(){
     if (typeof v === "string") el.textContent = v;
   });
   const pb = document.getElementById("preview-banner"); if (pb) pb.textContent = t("preview");
+  // The icon rail hides labels; each link keeps its label as a tooltip.
+  document.querySelectorAll(".nav-link, .brand").forEach(a=>{ const l=a.querySelector("[data-i]")||a.querySelector("b"); if(l) a.title = l.textContent; });
   document.querySelectorAll("[data-placeholder-i]").forEach(el=>{ el.placeholder=t(el.dataset.placeholderI); });
   $("sv-key-eye").textContent = $("sv-key").type === "password" ? t("showPw") : t("hidePw");
 }
